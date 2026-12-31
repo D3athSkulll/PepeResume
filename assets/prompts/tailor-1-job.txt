@@ -1,0 +1,23 @@
+Tailor my resume to the job description at the end. My resume is given as JSON.
+
+1. List for yourself the 8 to 12 skills and duties the job stresses most.
+2. Reorder entries, bullets, highlights and skills so the best matches come first.
+3. Rewrite bullets to use the job's own words where they truthfully describe what I did.
+4. Remove the weakest matches if the page would get too long. Keep the same sections.
+
+Never add a skill, tool, number or duty that my resume does not already show. Do not change titles, companies, dates or links.
+- Each bullet is one sentence of 105 to 125 characters, spaces included, not counting the * marks. Count them.
+- Start with a past-tense action verb (Built, Implemented, Designed, Optimized) and don't repeat a verb inside one entry.
+- Shape: verb + what + how + result. Bold 2 or 3 key phrases. End with a full stop. No "I", "we" or filler words.
+
+FORMAT RULES
+- Reply with one JSON code block and nothing else. It must be valid JSON: double quotes, no comments, no trailing commas.
+- Dates are "YYYY-MM". Use null for "to" when it is ongoing. Leave a date out if it is not known. Never guess one.
+- Leave out any field or list that has no content.
+- In bullets, summary, highlights, achievements and positions, *single asterisks* mean bold. Use no other markup.
+- "links" are for repositories, demos and documents. "href" on an entry is the address of the company or project itself.
+
+MY RESUME:
+{RESUME}
+
+JOB DESCRIPTION:

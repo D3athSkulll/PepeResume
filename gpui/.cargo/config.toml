@@ -1,0 +1,7 @@
+# GPUI 0.3 uses two features that became stable in Rust 1.100. This switches them on for older versions.
+[env]
+RUSTC_BOOTSTRAP = "1"
+# Compiled by shaders.ps1, so the Windows SDK is not needed
+GPUI_SHADERS_DIR = { value = "shaders", relative = true }
+[build]
+rustflags = ["-Zcrate-attr=feature(drop_guard,trim_prefix_suffix)", "-Astable_features"]

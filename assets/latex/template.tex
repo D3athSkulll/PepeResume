@@ -1,0 +1,150 @@
+% ============================================================
+%  @person@ — Resume
+%  LaTeX version of @file@.typ, written by PepeResume
+%  (same layout, fonts and colors as the Typst PDF)
+%  Works unchanged on Overleaf with pdfLaTeX, XeLaTeX or LuaLaTeX.
+% ============================================================
+\documentclass[10pt]{article} % exact sizes are set below
+
+\usepackage[a4paper, left=@mx@, right=@mx@, top=@top@, bottom=@my@, headheight=0bp, headsep=0bp, footskip=0bp]{geometry}
+\usepackage{iftex}
+\usepackage{xcolor}
+@fontawesome@\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage{libertinus-type1}
+  \usepackage{DejaVuSansMono}
+  \usepackage[protrusion=false, expansion=false]{microtype}
+\else
+  \usepackage{fontspec}
+  \setmainfont{LibertinusSerif}[Extension=.otf, UprightFont=*-Regular, BoldFont=*-Bold, ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic]
+  \setmonofont{DejaVuSansMono.ttf}
+\fi
+\usepackage[hidelinks, pdfauthor={@person@}, pdftitle={@file@}]{hyperref}
+
+% ---------------- Colors ----------------
+\definecolor{accent}{HTML}{000080} % navy blue, same as hsl(240,100%,25%)
+\definecolor{sgrey}{HTML}{444444}
+
+% ============================================================
+%  FONT SIZE CONTROL PANEL
+%  Change a value once and it updates everywhere.
+%  (1bp is exactly one Typst point.)
+% ============================================================
+\newlength{\nameFontSize}         \setlength{\nameFontSize}{@name_size@}          % name at the top
+\newlength{\sectionTitleFontSize} \setlength{\sectionTitleFontSize}{@big@}  % section titles
+\newlength{\entryTitleFontSize}   \setlength{\entryTitleFontSize}{@big@}    % entry titles
+\newlength{\bodyFontSize}         \setlength{\bodyFontSize}{@base@}           % everything else
+\newlength{\skillFontSize}        \setlength{\skillFontSize}{@skill@}           % technical skills
+\newlength{\codeFontSize}         \setlength{\codeFontSize}{@code@}          % `code` words
+\newcommand{\nameLetterSpacing}{@name_track@}     % in 1/1000 of the font size
+\newcommand{\sectionLetterSpacing}{@sec_track@}
+
+% ============================================================
+%  SPACING CONTROL PANEL
+%  Vertical values are distances from one baseline to the next.
+% ============================================================
+\newlength{\bodyLineHeight}    \setlength{\bodyLineHeight}{@grid@}     % between two lines of text or bullets
+\newlength{\nameTopSpace}      \setlength{\nameTopSpace}{@name_top@}       % page margin to the name
+\newlength{\secTopSpace}       \setlength{\secTopSpace}{@sec_top@}         % last line of a section to the next section title
+\newlength{\secTitleRuleGap}   \setlength{\secTitleRuleGap}{@rule@}      % section title to the line beside or under it
+\newlength{\secRuleGap}        \setlength{\secRuleGap}{@sec_rule@}          % section title to the first line of its content
+\newlength{\secContentPad}     \setlength{\secContentPad}{8bp}       % left and right padding of the content
+\newlength{\entryGap}          \setlength{\entryGap}{@entry_gap@}            % last bullet of an entry to the next entry title
+\newlength{\entryEndSpace}     \setlength{\entryEndSpace}{@entry_end@}       % extra space after the last entry of a section
+\newlength{\bulletIndent}      \setlength{\bulletIndent}{@bullet@}       % bullet to its text
+\newlength{\eduGap}            \setlength{\eduGap}{@edu_gap@}             % extra space between two schools
+\newlength{\skillTopSpace}     \setlength{\skillTopSpace}{@skill_top@}       % extra space above the skills table
+\newlength{\skillRowSep}       \setlength{\skillRowSep}{@skill_row@}         % between two rows of the skills table
+
+% ============================================================
+%  COMMANDS — no need to edit for content changes
+% ============================================================
+\pagestyle{empty}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0pt}
+\setlength{\topskip}{\bodyLineHeight}\maxdepth=\maxdimen
+\raggedbottom\frenchspacing
+\hyphenpenalty=10000 \exhyphenpenalty=0 \clubpenalty=10000 \widowpenalty=10000
+\tolerance=9999 \emergencystretch=0pt
+\newcommand{\size}[1]{\fontsize{#1}{\bodyLineHeight}\selectfont}
+\renewcommand{\normalsize}{\size{\bodyFontSize}}
+\newcommand{\code}[1]{{\ttfamily\size{\codeFontSize}#1}}
+\newcommand{\ital}[1]{{\itshape #1}}
+\ifXeTeX \newcommand{\spaced}[2]{{\addfontfeatures{LetterSpace=\fpeval{#1/10}}#2}}
+\else \ifLuaTeX \newcommand{\spaced}[2]{{\addfontfeatures{LetterSpace=\fpeval{#1/10}}#2}}
+\else \newcommand{\spaced}[2]{\textls[#1]{#2}}\fi\fi
+
+% Lines sit on fixed baselines. Boxes use {{...}} so colors never leak out.
+\newcommand{\grid}{\lineskiplimit=-\maxdimen \baselineskip=\bodyLineHeight\relax}
+\newcommand{\down}[1]{\par\vskip\dimexpr#1\relax}
+\newsavebox{\boxL}\newsavebox{\boxR}
+\newcommand{\fullline}[2]{\par{\grid\leftskip=0pt\rightskip=0pt
+  \setbox\boxL=\hbox to\hsize{{#2}}\ht\boxL=\dimexpr#1\relax\dp\boxL=0pt\noindent\box\boxL\par}}
+
+% ---------------- Header ----------------
+\newcommand{\resumename}[1]{\fullline{\nameTopSpace}{\hfil\size{\nameFontSize}\bfseries\color{accent}\spaced{\nameLetterSpacing}{#1}\hfil}}
+\newcommand{\contactline}[1]{\fullline{\bodyLineHeight}{\hfil#1\hfil}}
+\newcommand{\headersep}{\ \ \textbar\ \ }
+
+% ---------------- Links ----------------
+% \textlink{color}{text}{url}   \iconlink{color}{icon}{text}{url}   \boldlink{text}{url}
+\newcommand{\textlink}[3]{\href{#3}{\textcolor{#1}{#2}}}
+\newcommand{\iconlink}[4]{\textcolor{#1}{#2}\hspace{4bp}\href{#4}{#3}}
+\newcommand{\boldlink}[2]{\href{#2}{\leavevmode\setbox\boxR=\hbox{{\bfseries\color{accent}#1}}%
+  \rlap{\raisebox{-2.24bp}[0pt][0pt]{\color{accent}\rule{\wd\boxR}{0.48bp}}}\box\boxR}}
+
+% ---------------- Section title and body ----------------
+\newif\iffirstentry \newif\ifhasentry
+\newlength{\sectionTail}
+\newcommand{\sectiontitle}[1]{\down{\secTopSpace-\bodyLineHeight+\sectionTail}\global\sectionTail=0pt
+  \fullline{\secTopSpace}{@title@}%
+  \nobreak\down{\secRuleGap-\bodyLineHeight}}
+% \untitledsection: starts a section whose title and line are hidden
+\newcommand{\untitledsection}{\down{@para@+\sectionTail}\global\sectionTail=0pt}
+\newenvironment{secbody}{\par\global\firstentrytrue\global\hasentryfalse
+  \grid\leftskip=\secContentPad\rightskip=\dimexpr\secContentPad\relax plus 1fil\relax}
+  {\par\ifhasentry\global\sectionTail=\entryEndSpace\fi}
+\newcommand{\paragraphgap}{\down{@para@}}
+\newcommand{\tagsep}{\ \hspace*{1.5bp}\textbullet\hspace*{1.5bp}\ }
+% \splitrow{left}{right}: one line with text on both sides
+\newcommand{\splitrow}[2]{\fullline{\bodyLineHeight}{\hskip\secContentPad#1\hfil#2\hskip\secContentPad}}
+
+% ---------------- Entry heading: title + links ..... date range ----------------
+% #1 title  #2 links and tools  #3 date range  #4 subtitle (bold)
+\newcommand{\entryheading}[4]{\par
+  \iffirstentry\down{@entry_first@}\else\down{\entryGap-\bodyLineHeight}\fi
+  \global\firstentryfalse\global\hasentrytrue
+  \setbox\boxL=\hbox{{{\size{\entryTitleFontSize}\bfseries\color{accent}#1}\hspace*{@title_gap@}#2}}\setbox\boxR=\hbox{{#3}}%
+  \ifdim\dimexpr\wd\boxL+\wd\boxR+2\secContentPad\relax>\hsize
+    \noindent{\size{\entryTitleFontSize}\bfseries\color{accent}#1}\hspace*{@title_gap@}#2\unskip\hfill\hbox{{#3}}\par
+  \else\fullline{@title_height@}{\hskip\secContentPad\box\boxL\hfil\box\boxR\hskip\secContentPad}\fi
+  \if\relax\detokenize{#4}\relax\else\down{@sub_gap@}\textbf{#4}\par\fi}
+\newcommand{\entrylink}[2]{\textbar\hspace*{3bp}\boldlink{#1}{#2}\hspace*{3bp}}
+\newcommand{\entryicon}[2]{\textbar\hspace*{@icon_gap@}\href{#2}{\textcolor{accent}{#1}}\hspace*{@icon_gap@}}
+\newcommand{\entrytools}[1]{\textbar\hspace*{4bp}\ital{#1}}
+
+% ---------------- Tight bullet list ----------------
+\newenvironment{tightlist}{\par\def\item{\par\hangindent=\bulletIndent\hangafter=1
+  \noindent\hbox to\bulletIndent{\textbullet\hfil}\ignorespaces}}{\par}
+
+% ---------------- Technical skills ----------------
+\newlength{\skillLabelWidth}\newcount\skillLines
+\newcommand{\measureskill}[2]{\settowidth{\dimen0}{\size{\skillFontSize}#1}\ifdim\dimen0>\skillLabelWidth\global\skillLabelWidth=\dimen0\fi}
+\newcommand{\printskill}[2]{\iffirstentry\global\firstentryfalse\else\down{\skillRowSep-\bodyLineHeight}\fi
+  {\size{\skillFontSize}\grid\leftskip=0pt\rightskip=0pt
+  \setbox\boxR=\vtop{\hsize=\dimexpr\hsize-2\secContentPad-20bp-\skillLabelWidth\relax\rightskip=0pt plus 1fil
+    \baselineskip=@skill_grid@\noindent{\bfseries\color{accent}#2\par}\global\skillLines=\prevgraf}%
+  \setbox\boxL=\hbox to\hsize{\hskip\dimexpr\secContentPad+5bp\relax\hbox to\dimexpr\skillLabelWidth+10bp\relax{#1\hfil}\raise@skill_raise@\box\boxR\hfil}%
+  \ht\boxL=\bodyLineHeight\dp\boxL=0pt\noindent\box\boxL\par}%
+  \nobreak\vskip\dimexpr5bp+@skill_grid@*\skillLines-@skill_grid@\relax\penalty0\vskip-5bp\relax}
+\NewDocumentEnvironment{skilltable}{+b}{\global\skillLabelWidth=0pt \let\skill\measureskill #1%
+  \par\down{\skillTopSpace}\let\skill\printskill #1}{\down{5bp}}
+
+\begin{document}
+\normalsize\grid
+% Fixed word spaces, so lines break where Typst breaks them
+\newcommand{\fixspaces}[1]{{\size{#1}\fontdimen3\font=0pt \fontdimen4\font=0pt \bfseries\fontdimen3\font=0pt \fontdimen4\font=0pt
+  \itshape\fontdimen3\font=0pt \fontdimen4\font=0pt \mdseries\fontdimen3\font=0pt \fontdimen4\font=0pt }}
+\fixspaces{\bodyFontSize}\fixspaces{\entryTitleFontSize}\fixspaces{\skillFontSize}
+@body@
+
+\end{document}

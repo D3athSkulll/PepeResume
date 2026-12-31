@@ -1,0 +1,46 @@
+[package]
+name = "pepe-resume"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "pepe-resume-tui"
+path = "src/bin/tui.rs"
+required-features = ["tui"]
+
+[features]
+default = ["tui"]
+tui = ["dep:ratatui"]
+
+[dependencies]
+typst = "0.15.1"
+typst-render = "0.15.1"
+typst-pdf = "0.15.1"
+typst-layout = "0.15.1"
+typst-ide = "0.15.1"
+typst-kit = { version = "0.15.1", features = ["embedded-fonts", "scan-fonts"] }
+comemo = "0.5"
+fancy-regex = "0.16"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+ratatui = { version = "0.30", optional = true }
+
+[profile.release]
+opt-level = 2
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "unwind"
+
+# Typst is unusably slow without optimisation
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+
+[workspace]
+exclude = ["gpui", "target"]

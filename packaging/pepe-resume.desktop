@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PepeResume
+Comment=Edit Typst and LaTeX resumes with a live preview
+Exec=pepe-resume
+Icon=pepe-resume
+Terminal=false
+Categories=Office;WordProcessor;
+StartupWMClass=pepe-resume

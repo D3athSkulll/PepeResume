@@ -1,0 +1,29 @@
+[package]
+name = "pepe-resume-gpui"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "pepe-resume"
+path = "src/main.rs"
+
+[dependencies]
+pepe-resume = { path = "..", default-features = false }
+gpui-kit = "1.2.0"
+image = { version = "0.25", default-features = false }
+serde_json = "1"
+lsp-types = "0.97"
+anyhow = "1"
+rfd = "0.18"
+
+[profile.dev]
+debug = 0
+[profile.dev.package."*"]
+opt-level = 1
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = true
+
+[workspace]
+

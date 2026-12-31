@@ -1,0 +1,42 @@
+Read the README below and write the resume entry for this project.
+
+Pick the 3 strongest points: what was technically hardest, what shows good engineering decisions, and what has a verifiable result. Use only facts stated in the README. If something important is missing, such as a number or a date, leave it out.
+
+WRITING STYLE
+- Each bullet is one sentence of 105 to 125 characters, spaces included, not counting the * and ` marks. This fills one printed line. Count every bullet and rewrite any that falls outside the range.
+- Write 3 bullets. Write 5 only if this is the main project of the resume.
+- Start with a past-tense action verb: Built, Implemented, Developed, Designed, Integrated, Optimized, Structured, Exposed. Don't start two bullets of the project with the same verb.
+- Shape: verb + what was built + how (tool or technique) + result. The result usually closes the sentence, as in ", achieving flicker-free updates" or "for full traceability". Vary the closing.
+- Put 2 or 3 key phrases per bullet in *single asterisks* for bold: the feature, the technique, the number. Never bold a whole sentence.
+- Put library, crate and type names in `backticks` when they are code names.
+- Give a number in about half the bullets (checks, endpoints, roles, records, latency), but only numbers found in the source. Never invent or estimate one.
+- End every bullet with a full stop. No "I", "we" or "my", and no filler such as "various", "robust", "cutting-edge" or "successfully".
+- The first bullet covers the core of the project, the next ones the hardest technical parts, the last one the outcome or reliability.
+- Subtitle: one line of 75 to 100 characters saying what the project is, ending with a full stop, without bold.
+- Tools: 3 to 5 names, most important first.
+- Put a backslash before any plain # $ @ _ or * inside a bullet, for example C\#.
+
+EXAMPLES OF THE STYLE
+- Built a *CSV ingestion pipeline* with *6 validation checks*, *asset/type normalization* and duplicate flagging for full traceability.
+- Implemented *incremental rendering* via queued writes and cursor hiding to minimize redraws, achieving flicker-free updates.
+- Developed a *tolerance-based matching engine* (timestamp, quantity) to classify transactions into *4 categories* accurately.
+
+OUTPUT
+Reply with one code block in exactly this format and nothing else. Dates are (month, year). Leave out "to" if the project is ongoing, and leave out "from" and "to" if the dates are unknown.
+
+(
+  title: "Project Name",
+  subtitle: "One line saying what it is.",
+  type: "Backend & Cloud",
+  from: (5, 2026),
+  to: (6, 2026),
+  links: (("https://github.com/user/repo", "GitHub"),),
+  tech: ("Tool one", "Tool two", "Tool three"),
+  bullets: (
+    "First bullet.",
+    "Second bullet.",
+    "Third bullet.",
+  ),
+)
+
+README:
