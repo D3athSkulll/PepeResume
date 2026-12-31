@@ -13,6 +13,19 @@ There are two programs, built on one shared library:
 
 Neither uses a browser or web view. Editing works offline. The internet is used only when a resume imports a Typst package that is neither built in nor already on the computer.
 
+## New in 1.1
+
+![Four new features: a layout panel, a layout shared by all resumes in a folder, My details, and a choice of highlights, summary or both.](docs/whats-new-1.1.png)
+
+| Feature | What it does |
+|---|---|
+| Layout panel | Up to 32 settings for page, colors, font sizes and spacing. **Fit on one page** tightens a resume that is slightly too long |
+| Shared layout | A change is saved in the other resumes of the folder too, with a backup. **Only this resume** keeps one separate |
+| My details | Contacts, jobs, projects and skills from every resume in one file. Change one, then choose which resumes to update |
+| Highlights, Summary or Both | Choose what prints under your name. The other stays in the file |
+
+Also fixed: a line of highlights that wraps no longer ends with a loose dot.
+
 ## Features
 
 | Feature | How it is implemented | Where |
@@ -40,29 +53,14 @@ Neither uses a browser or web view. Editing works offline. The internet is used 
 
 ## Architecture
 
-```
- .typ text ──► doc.rs ──► sections and entries ──► window (gpui/) or terminal (src/tui.rs)
-     ▲                                                  │
-     └────────── new text ◄── doc::apply(edit) ◄────────┘
-     │
-     ├──► engine.rs ──► page pictures + text positions ──► preview, click to edit
-     ├──► latex.rs  ──► .tex ──► LaTeX compiler ──► PDF ──► shown by engine.rs
-     └──► save.rs   ──► .typ, PDF and .tex on disk, with backups from files.rs
-```
+![You edit in the window or the terminal. One shared library changes only the edited part of the Typst file, and the Typst compiler and LaTeX export turn it into a page, a PDF and a .tex file.](docs/architecture.png)
 
-1. `src/typ.rs` scans the Typst source and records the byte position of every value.
-2. `src/doc.rs` turns that into a document of sections and entries. Every edit takes the source text and returns new source text.
-3. The window or terminal stores the new text, adds the old text to the undo history, and asks for a new preview.
-4. `src/engine.rs` compiles the text and returns page images with the position of each piece of text.
+1. **Edit.** The window and the terminal both send an edit to the shared library in `src/`.
+2. **Change.** The library knows where every value stands in the `.typ` file and replaces only that text, so comments and hand formatting stay.
+3. **Show.** The built-in Typst compiler draws the page and writes the PDF. The LaTeX export writes a matching `.tex` file.
+4. **Share.** `pepe-resume.json` holds the shared layout and your details. Each resume still works without it.
 
-Main design choices:
-
-- **The `.typ` file is the only source of truth.** There is no database or separate project format, so a resume can still be edited in any other editor.
-- **Edits are spliced into the text.** This keeps comments and hand formatting outside the edited part.
-- **The compiler is built in.** The Typst command-line tool is not needed, and fonts, packages and compiler results stay in memory between previews.
-- **One library serves both programs.** Document, LaTeX and saving logic exists once, in `src/`.
-
-[ARCHITECTURE.md](ARCHITECTURE.md) has a file-by-file description.
+[ARCHITECTURE.md](ARCHITECTURE.md) describes every file.
 
 ## Tech stack
 
