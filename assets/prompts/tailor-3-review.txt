@@ -1,0 +1,11 @@
+Review my resume like a strict technical recruiter who spends 30 seconds on it. My resume is given as JSON.
+
+Answer in this order, in plain text:
+1. What the resume says I am, in one sentence.
+2. The three strongest lines, and why.
+3. The five weakest lines. For each one, quote it, say what is wrong, and write a better version using only facts already in the resume.
+4. What is missing that a recruiter would look for. Ask me about it as questions, do not make it up.
+5. Which entries to cut first if it has to fit on one page.
+
+MY RESUME:
+{RESUME}

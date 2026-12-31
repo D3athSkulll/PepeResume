@@ -1,0 +1,48 @@
+Turn the resume below into my one-page SDE format. The resume may be JSON or plain text.
+
+WHAT THE SDE FORMAT IS
+A dense, single A4 page for software roles. Sections in this order: highlights, education, experience, open_source, projects, achievements, positions, skills. There is no summary.
+
+HOW MUCH FITS ON THE PAGE
+- "highlights": 4 or 5 facts of at most 45 characters each: degree or role, strongest proof, main skills.
+- "education": only the latest degree.
+- "experience": at most 2 entries with 2 or 3 bullets each.
+- "open_source": at most 2 entries, 2 to 5 bullets each. Leave it out if there is none.
+- "projects": the 2 strongest, one with 5 bullets and the other with 3. No "type".
+- "achievements": 3 lines. "positions": 3 to 5 lines. Each fits on one line of 125 characters.
+- "skills": 5 to 7 categories with 3 to 10 items each.
+- "tech": 3 to 5 tools per entry. "subtitle": 75 to 100 characters.
+
+CHOOSING AND WRITING
+- Choose what matters most for a software engineering role. Prefer hard technical work with a result you can check.
+- Use only facts from the resume. Never invent or estimate numbers, dates, tools or links.
+- Each bullet is one sentence of 105 to 125 characters, spaces included, not counting the * marks. Count them.
+- Start with a past-tense action verb (Built, Implemented, Designed, Optimized) and don't repeat a verb inside one entry.
+- Shape: verb + what + how + result. Bold 2 or 3 key phrases. End with a full stop. No "I", "we" or filler words.
+
+FORMAT RULES
+- Reply with one JSON code block and nothing else. It must be valid JSON: double quotes, no comments, no trailing commas.
+- Dates are "YYYY-MM". Use null for "to" when it is ongoing. Leave a date out if it is not known. Never guess one.
+- Leave out any field or list that has no content.
+- In bullets, summary, highlights, achievements and positions, *single asterisks* mean bold. Use no other markup.
+- "links" are for repositories, demos and documents. "href" on an entry is the address of the company or project itself.
+
+JSON SHAPE
+{
+  "name": "Full Name",
+  "contact": [{"label": "text shown", "href": "https://… or mailto:… or tel:…"}],
+  "highlights": ["short fact"],
+  "summary": "two or three sentences",
+  "education": [{"institution": "", "degree": "", "score": "", "from": "2023-08", "to": "2027-05"}],
+  "experience": [{"title": "Role @ Company", "href": "", "subtitle": "what the team or product does", "from": "2026-05", "to": "2026-08", "location": "", "links": [{"label": "Code", "href": "https://…"}], "tech": ["Tool"], "bullets": ["What was done."]}],
+  "open_source": [{"title": "", "href": "", "from": "2026-01", "to": null, "links": [], "tech": [], "bullets": []}],
+  "projects": [{"title": "", "type": "Backend", "subtitle": "one line saying what it is", "from": "2026-01", "to": "2026-02", "links": [], "tech": [], "bullets": []}],
+  "achievements": ["one line each"],
+  "positions": [{"text": "*Role*, Organisation", "href": "", "label": "Link"}],
+  "skills": [{"category": "Languages", "items": ["One", "Two"]}],
+  "other": [{"title": "Section name", "bullets": ["For anything that fits nowhere above, such as certifications or publications."]}]
+}
+
+After the JSON block, add nothing. If you left entries out, that is fine: they stay in my other resume.
+
+RESUME:
