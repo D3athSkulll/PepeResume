@@ -5553,7 +5553,7 @@ dependencies = [
 
 [[package]]
 name = "pepe-resume"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "comemo",
@@ -5569,7 +5569,7 @@ dependencies = [
 
 [[package]]
 name = "pepe-resume-gpui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "gpui-kit",

@@ -39,7 +39,7 @@ impl Studio {
     fn open_node(&mut self, p: String, dir: bool, w: &mut Window, cx: &mut Cx) {
         let ext = p.rsplit('.').next().unwrap_or("").to_lowercase();
         if dir { if !self.open_dirs.remove(&p) { self.open_dirs.insert(p); } cx.notify(); }
-        else if ext == "typ" { self.leave(Then::Open(p), w, cx) }
+        else if ext == "typ" || pepe_resume::hub::is_hub(&p) { self.leave(Then::Open(p), w, cx) }
         else if let Err(e) = files::open_file(&self.root.join(&p)) { self.fail(e, w, cx) }
     }
     pub fn ask_dialog(&mut self, a: Ask, w: &mut Window, cx: &mut Cx) {

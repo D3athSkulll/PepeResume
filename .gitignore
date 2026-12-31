@@ -4,3 +4,5 @@
 *.log
 .DS_Store
 Thumbs.db
+pepe-resume.json
+.pepe-resume/

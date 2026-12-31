@@ -4,6 +4,7 @@
 mod dialogs;
 mod code;
 mod form;
+mod layout;
 mod tree;
 
 use gpui_kit::component::{button::*, checkbox::Checkbox, input::{Editor, EditorState, Input, InputEvent, InputState, Textarea, TextareaState}, notification::Notification, resizable::*, scroll::ScrollableElement, *};
@@ -42,7 +43,7 @@ pub struct Studio {
     engine: Arc<Engine>, root: PathBuf, files: Vec<Value>, path: String, src: String, saved: String, stamp: String, crlf: bool, doc: Rc<doc::Doc>, broken: Option<String>,
     sel: Target, open: HashSet<usize>, tree: Vec<files::Item>, open_dirs: HashSet<String>, undo: Vec<(String, Target)>, redo: Vec<(String, Target)>, last: Option<(String, Instant)>,
     fields: HashMap<String, form::Field>, focus: Option<(doc::Path, std::ops::Range<usize>)>, active: Option<String>,
-    code: Entity<EditorState>, code_range: Option<(usize, usize)>, code_shown: String, code_ctx: code::Shared, form_scroll: ScrollHandle, tab: Tab, jump: Option<usize>,
+    code: Entity<EditorState>, code_range: Option<(usize, usize)>, code_shown: String, code_ctx: code::Shared, form_scroll: ScrollHandle, hub: Option<pepe_resume::hub::Hub>, peers: Vec<String>, layout_open: bool, tab: Tab, jump: Option<usize>,
     view: View, pages: Vec<PageView>, regions: Vec<pagemap::Region>, bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>, scroll: ScrollHandle, zoom: f32, status: String, errors: Vec<Diag>, stale: bool, turn: u64,
     set: Value, pepe: Arc<Image>, handle: FocusHandle, _subs: Vec<Subscription>,
 }
@@ -94,7 +95,7 @@ impl Studio {
             cx.observe_window_activation(w, |t, w, cx| if w.is_window_active() { t.check_disk(w, cx) }),
         ];
         let mut t = Studio { engine, root, files: vec![], path: String::new(), src: String::new(), saved: String::new(), stamp: String::new(), crlf: false, doc: Rc::new(doc::open("").unwrap()), broken: None,
-            sel: Target::Header, open: HashSet::new(), tree: vec![], open_dirs: HashSet::new(), undo: vec![], redo: vec![], last: None, fields: HashMap::new(), focus: None, active: None, code, code_range: None, code_shown: String::new(), code_ctx: ctx, form_scroll: ScrollHandle::new(), tab: Tab::Section, jump: None,
+            sel: Target::Header, open: HashSet::new(), tree: vec![], open_dirs: HashSet::new(), undo: vec![], redo: vec![], last: None, fields: HashMap::new(), focus: None, active: None, code, code_range: None, code_shown: String::new(), code_ctx: ctx, form_scroll: ScrollHandle::new(), hub: None, peers: vec![], layout_open: false, tab: Tab::Section, jump: None,
             view: View::Typst, pages: vec![], regions: vec![], bounds: Default::default(), scroll: ScrollHandle::new(), zoom: 0., status: String::new(), errors: vec![], stale: false, turn: 0, set, pepe: Arc::new(Image::from_bytes(ImageFormat::Png, include_bytes!("../../assets/pepe.png").to_vec())), handle: cx.focus_handle(), _subs: subs };
         files::BACKUPS.store(t.set["backups"].as_u64().unwrap_or(30) as usize, std::sync::atomic::Ordering::Relaxed);
         t.apply_theme(w, cx);
@@ -134,7 +135,7 @@ impl Studio {
     }
     fn say(&self, t: impl Into<SharedString>, w: &mut Window, cx: &mut App) { w.push_notification(Notification::success(t), cx); }
     fn fail(&self, t: impl Into<SharedString>, w: &mut Window, cx: &mut App) { w.push_notification(Notification::error(t), cx); }
-    fn name(&self) -> String { self.path.rsplit('/').next().unwrap_or("").to_string() }
+    fn name(&self) -> String { if self.is_details() { return "My details".into(); } self.path.rsplit('/').next().unwrap_or("").to_string() }
     fn stem(&self) -> String { self.name().trim_end_matches(".typ").to_string() }
     fn dirty(&self) -> bool { self.src != self.saved }
     fn section(&self) -> Option<&doc::Section> { if let Target::Sec(i) = self.sel { self.doc.sections.get(i) } else { None } }
@@ -149,9 +150,13 @@ impl Studio {
         }
     }
     fn open_file(&mut self, p: &str, w: &mut Window, cx: &mut Cx) {
-        let r = match files::read(&self.root, p) { Ok(r) => r, Err(e) => return self.fail(e, w, cx) };
-        let s = |k: &str| r[k].as_str().unwrap_or("").to_string();
-        (self.path, self.src, self.saved, self.stamp, self.crlf) = (p.into(), s("text"), s("text"), s("stamp"), r["crlf"] == true);
+        if pepe_resume::hub::is_hub(p) { if let Err(e) = self.open_details(p) { return self.fail(e, w, cx); } } else {
+            let r = match files::read(&self.root, p) { Ok(r) => r, Err(e) => return self.fail(e, w, cx) };
+            let s = |k: &str| r[k].as_str().unwrap_or("").to_string();
+            (self.path, self.src, self.saved, self.stamp, self.crlf) = (p.into(), s("text"), s("text"), s("stamp"), r["crlf"] == true);
+        }
+        self.layout_open = false;
+        self.load_hub();
         (self.undo, self.redo, self.last, self.sel) = (vec![], vec![], None, Target::Sec(0));
         self.open.clear(); self.fields.clear(); self.pages.clear(); self.code_range = None; self.tab = if self.full_code() { Tab::File } else { Tab::Section };
         self.doc = Rc::new(doc::open("").unwrap());
@@ -160,15 +165,17 @@ impl Studio {
         self.refresh(cx);
     }
     fn save(&mut self, overwrite: bool, replace_tex: bool, w: &mut Window, cx: &mut Cx) -> bool {
-        let stamp = self.stamp.clone();
+        if self.is_details() { return self.save_details(w, cx); }
+        let (stamp, before) = (self.stamp.clone(), self.saved.clone());
         let o = save::Options { pdf: self.on("pdf", true), tex: self.on("tex", true) && self.broken.is_none(), replace_tex, crlf: self.crlf, expect: (!overwrite).then_some(&stamp) };
         match save::save(&self.engine, &self.root, &self.path, &self.src, o) {
-            Ok(save::Outcome::Saved { stamp, wrote, problems }) => { (self.saved, self.stamp) = (self.src.clone(), stamp); self.files = files::list(&self.root); self.say(format!("Saved {}", wrote.join(", ")), w, cx); for p in problems { self.fail(p, w, cx); } cx.notify(); true }
+            Ok(save::Outcome::Saved { stamp, wrote, problems }) => { (self.saved, self.stamp) = (self.src.clone(), stamp); self.files = files::list(&self.root); self.say(format!("Saved {}", wrote.join(", ")), w, cx); for p in problems { self.fail(p, w, cx); } self.after_save(before, w, cx); cx.notify(); true }
             Ok(save::Outcome::Conflict) => { self.conflict_dialog(w, cx); false }
             Err(e) => { self.fail(e, w, cx); false }
         }
     }
     fn check_disk(&mut self, w: &mut Window, cx: &mut Cx) {
+        if self.is_details() { return; }
         let Ok(r) = files::read(&self.root, &self.path) else { return };
         if r["stamp"] == json!(self.stamp) || self.path.is_empty() { return; }
         if self.dirty() { return self.fail(format!("{} also changed on disk. You will be asked which version to keep when you save.", self.name()), w, cx); }
@@ -256,7 +263,7 @@ impl Studio {
     fn click_page(&mut self, n: usize, p: Point<Pixels>, cx: &mut Cx) {
         let Some((x, y)) = self.point(n, p) else { return };
         let Some(h) = pagemap::click(&self.doc, &self.runs(), &self.regions, n, x, y) else { return };
-        self.select(h.sec);
+        self.pick(h.sec);
         if self.full_code() {
             let word = pagemap::run_at(&self.pages[n].text, x, y).map(|t| t.text.trim().to_string()).unwrap_or_default();
             if self.tab == Tab::File { self.jump = Some(pagemap::in_source(&self.src, self.section_range(), &self.doc, &h, &word)); }
@@ -312,7 +319,8 @@ impl Studio {
             .child(div().text_color(quiet).child("Code style")).child(style("f1", "Data + renderer", doc::Format::Renderer, cx)).child(style("f2", "Inline", doc::Format::Inline, cx))
             .child(div().text_color(quiet).child("Links")).child(link("l1", "Labels", false, cx)).child(link("l2", "Icons", true, cx))
             .child(div().flex_1())
-            .children([("Form", false, false), ("Split", true, false), ("Code", true, true)].into_iter().enumerate().map(|(i, (l, show, full))| { let now = (self.on("code", false), self.on("code", false) && self.on("full_code", false)); Button::new(("mode", i)).label(l).selected(now == (show, full)).on_click(cx.listener(move |t, _, _, cx| t.code_mode(show, full, cx))) }).collect::<Vec<_>>())
+            .children([("Form", false, false), ("Split", true, false), ("Code", true, true)].into_iter().enumerate().map(|(i, (l, show, full))| { let now = (self.on("code", false), self.on("code", false) && self.on("full_code", false)); Button::new(("mode", i)).label(l).selected(now == (show, full) && !self.layout_open).on_click(cx.listener(move |t, _, _, cx| t.code_mode(show, full, cx))) }).collect::<Vec<_>>())
+            .child(Button::new("layout").label("Layout").tooltip("Colours, fonts, sizes and spacing of the resume").selected(self.layout_open).disabled(!ok || self.is_details()).on_click(cx.listener(|t, _, _, cx| t.open_layout(cx))))
             .child(Button::new("pkgs").label("Packages").on_click(cx.listener(|t, _, w, cx| t.packages_dialog(w, cx))))
             .child(Button::new("set").icon(IconName::Settings).tooltip("Settings").on_click(cx.listener(|t, _, w, cx| t.settings_dialog(w, cx))))
             .child(Button::new("save").primary().label("Save").on_click(cx.listener(|t, _, w, cx| { t.save(false, false, w, cx); })))
@@ -320,6 +328,7 @@ impl Studio {
     fn full_code(&self) -> bool { self.on("code", false) && self.on("full_code", false) }
     fn toggle_code(&mut self, cx: &mut Cx) { let on = !self.full_code(); self.code_mode(on, on, cx); }
     fn code_mode(&mut self, show: bool, full: bool, cx: &mut Cx) {
+        self.layout_open = false;
         (self.set["code"], self.set["full_code"]) = (json!(show), json!(full));
         self.tab = if full { Tab::File } else { Tab::Section };
         self.code_range = None;
@@ -333,13 +342,13 @@ impl Studio {
     }
     fn sections(&self, cx: &mut Cx) -> impl IntoElement {
         let line = cx.theme().primary;
-        let mut list = v_flex().gap_1().child(Button::new("head").ghost().w_full().child(left("Name and contact")).selected(self.sel == Target::Header).on_click(cx.listener(|t, _, _, cx| { t.select(Target::Header); cx.notify(); })));
+        let mut list = v_flex().gap_1().child(Button::new("head").ghost().w_full().child(left("Name and contact")).selected(self.sel == Target::Header && !self.layout_open).on_click(cx.listener(|t, _, _, cx| { t.pick(Target::Header); cx.notify(); }))).child(self.intro_row(cx));
         for (i, s) in self.doc.sections.iter().enumerate() {
             let hidden = s.hidden;
             list = list.child(h_flex().id(("sec", i)).w_full().rounded_md().border_t_2().border_color(transparent_black()).drag_over::<Drag>(move |s, d, _, _| if matches!(d, Drag::Item(..)) { s } else { s.border_color(line) })
                 .on_drop(cx.listener(move |t, d: &Drag, w, cx| t.dropped(d, i, w, cx)))
                 .child(dots(("sg", i), Drag::Section(i), s.name().into()))
-                .child(div().flex_1().min_w_0().child(Button::new(("sb", i)).ghost().w_full().child(left(s.name().to_string())).selected(self.sel == Target::Sec(i)).when(hidden, |b| b.opacity(0.5)).on_click(cx.listener(move |t, _, _, cx| { t.select(Target::Sec(i)); t.show_selected(); if t.full_code() && t.tab == Tab::File { t.jump = Some(t.section_range().0); } cx.notify(); }))))
+                .child(div().flex_1().min_w_0().child(Button::new(("sb", i)).ghost().w_full().child(left(s.name().to_string())).selected(self.sel == Target::Sec(i) && !self.layout_open).when(hidden, |b| b.opacity(0.5)).on_click(cx.listener(move |t, _, _, cx| { t.pick(Target::Sec(i)); t.show_selected(); if t.full_code() && t.tab == Tab::File { t.jump = Some(t.section_range().0); } cx.notify(); }))))
                 .child(Button::new(("se", i)).ghost().small().icon(if hidden { IconName::EyeOff } else { IconName::Eye }).tooltip(if hidden { "Hidden. Click to show it in the resume" } else { "Hide from the resume without deleting it" }).on_click(cx.listener(move |t, _, w, cx| { t.edit(Target::Sec(i), Op::SecHide, None, w, cx); }))));
         }
         let n = self.doc.sections.len();
@@ -352,6 +361,7 @@ impl Studio {
         v_flex().size_full().p_3().gap_2().bg(cx.theme().sidebar).when(self.set["theme"] == "Pepe", |d| d.child(img(ImageSource::Image(self.pepe.clone())).mx_auto().w(px(118.)))).child(tabs).when(in_files, |d| d.child(self.file_tree(cx))).when(!in_files, |d| d.child(list).child(div().font_semibold().child("Add a section")).child(div().text_sm().text_color(cx.theme().muted_foreground).child("Click, or drag onto the list or the page."))
             .child(h_flex().flex_wrap().gap_2().children(tiles))
             )
+            .child(Button::new("mine").w_full().label("My details").tooltip("Everything from all your resumes in one place. Change it once, then choose which resumes to update").selected(self.is_details()).on_click(cx.listener(|t, _, w, cx| { let p = t.details_path(); t.leave(dialogs::Then::Open(p), w, cx) })))
             .child(Button::new("ai").w_full().label("AI prompts…").on_click(cx.listener(|t, _, w, cx| t.prompts_dialog(w, cx)))).child(Button::new("lib").w_full().label("From another resume…").on_click(cx.listener(|t, _, w, cx| t.library_dialog(w, cx))))
             .overflow_y_scrollbar()
     }

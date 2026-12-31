@@ -15,7 +15,7 @@ for (const f of files) {
   if (r.status) { console.log(n, 'LATEX ERROR\n', r.stdout.split('\n').filter(l => /^!|^l\./.test(l)).join('\n')); continue; }
   spawnSync('typst', ['compile', f, join(out, n + '.ref.pdf')]);
   const a = boxes(join(out, n + '.ref.pdf')), b = boxes(join(out, n + '.pdf'));
-  let max = 0, worst = '', bad = 0, i = 0, j = 0, matched = 0;
+  let off = 0, max = 0, worst = '', bad = 0, i = 0, j = 0, matched = 0;
   const key = (l, k) => l.map(o => o.w).join('').length;
   void key;
   // align by text; names with letterspacing may split differently
@@ -28,7 +28,8 @@ for (const f of files) {
     }
     const dx = Math.abs(a[i].x - b[j].x), dy = Math.abs(a[i].y - b[j].y), dd = a[i].pg !== b[j].pg ? 999 : Math.max(dx, dy);
     if (dd > max) { max = dd; worst = `${a[i].w} p${a[i].pg + 1}/${b[j].pg + 1} dx=${dx.toFixed(2)} dy=${dy.toFixed(2)}`; }
+    if (dd > 1 && a[i].y > 40) off++;
     matched++; i++; j++;
   }
-  console.log(`${n}: ${matched}/${a.length} words matched, ${bad} unmatched, max offset ${max.toFixed(3)}pt (${worst}), ${engine} ${ms}ms`);
+  console.log(`${n}: ${matched}/${a.length} words matched, ${bad} unmatched, ${off} more than 1pt away, max offset ${max.toFixed(3)}pt (${worst}), ${engine} ${ms}ms`);
 }

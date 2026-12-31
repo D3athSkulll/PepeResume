@@ -18,7 +18,7 @@ impl Studio {
     }
     pub fn leave(&mut self, then: Then, w: &mut Window, cx: &mut Cx) { if self.dirty() { self.ask_save(then, w, cx) } else { self.go(then, w, cx) } }
     /// Closes the open dialog, then runs `f` on the window's state.
-    fn after(me: &WeakEntity<Studio>, f: impl Fn(&mut Studio, &mut Window, &mut Cx) + 'static) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static { let me = me.clone(); move |_, w, cx| { w.close_dialog(cx); let _ = me.update(cx, |t, cx| f(t, w, cx)); } }
+    pub fn after(me: &WeakEntity<Studio>, f: impl Fn(&mut Studio, &mut Window, &mut Cx) + 'static) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static { let me = me.clone(); move |_, w, cx| { w.close_dialog(cx); let _ = me.update(cx, |t, cx| f(t, w, cx)); } }
     pub fn ask_save(&mut self, then: Then, w: &mut Window, cx: &mut Cx) {
         let (me, name) = (cx.entity().downgrade(), self.name());
         w.open_dialog(cx, move |d, _, _| { let (a, b) = (then.clone(), then.clone()); d.title("Save changes?").child(format!("{name} has changes that are not saved.")).footer(h_flex().gap_2()

@@ -29,6 +29,10 @@ Neither uses a browser or web view. Editing works offline. The internet is used 
 | LaTeX export | Reads sizes and gaps from the Typst helpers and fills a LaTeX template written for pdfLaTeX, XeLaTeX and LuaLaTeX | `src/latex.rs`, `assets/latex/template.tex` |
 | LaTeX preview | Runs the installed LaTeX compiler and shows its PDF in the window | `src/files.rs`, `src/engine.rs` |
 | Safe saving | Writes the resume, its PDF and `latex/Name.tex`. Replaced versions are backed up, and changes made by another program are detected | `src/save.rs`, `src/files.rs` |
+| Layout settings | Up to 32 settings for page, colours, font sizes and spacing. Each is a number already in the `.typ` file, rewritten in place, so the PDF and LaTeX version follow | `src/layout.rs`, `gpui/src/layout.rs` |
+| Shared layout | Resumes in one folder share the values set in the Layout panel. Any resume can keep its own | `src/hub.rs` |
+| My details | Collects contacts, jobs, projects and skills from every resume into `pepe-resume.json`. A change is offered to each resume that still has the old text | `src/hub.rs`, `gpui/src/layout.rs` |
+| Highlights or summary | Buttons print one, both or neither under the name. The other stays in the file, hidden | `src/doc.rs` |
 | Project files | A file tree with new project, file and folder, upload, rename, and delete to a trash folder | `gpui/src/tree.rs`, `src/files.rs` |
 | Reuse | Searches the other resumes in the folder and copies a section or entry into the open one | `gpui/src/dialogs.rs` |
 | AI prompts and JSON import | Provides prompts to copy into any AI assistant, then turns the pasted answer into a project or a new resume. The program does not call an AI service itself | `src/prompts.rs`, `src/import.rs`, `assets/prompts/` |
@@ -114,13 +118,13 @@ There is no database or server. The only online service the code contacts is `pa
 
 ## Facts and numbers
 
-Counted from the source at version 1.0.0.
+Counted from the source at version 1.1.0.
 
 | Fact | Count |
 |---|---|
-| Rust source | About 4,400 lines: 3,400 in `src/` and 1,000 in `gpui/src/`. Excludes `tests/`, `examples/` and build scripts |
+| Rust source | About 5,200 lines: 4,000 in `src/` and 1,200 in `gpui/src/`. Excludes `tests/`, `examples/` and build scripts |
 | Programs | 2, on 1 shared library |
-| Automated Rust tests | 15: 7 in `tests/core.rs`, 6 in `tests/print.rs`, 1 in `src/engine.rs`, 1 in `src/tui.rs` |
+| Automated Rust tests | 21: 7 in `tests/core.rs`, 7 in `tests/print.rs`, 5 in `tests/layout.rs`, 1 in `src/engine.rs`, 1 in `src/tui.rs` |
 | LaTeX comparison scripts | 2 |
 | Document edit operations | 12 |
 | Section types with a form | 7, of which 6 can be added from the sidebar |
@@ -142,10 +146,10 @@ Download the file for your system from the [latest release](https://github.com/D
 
 | System | File |
 |---|---|
-| Windows | `PepeResume-Setup-1.0.0.exe` |
-| Ubuntu 22.04 or newer, Debian 12 or newer | `pepe-resume_1.0.0_amd64.deb`, then `sudo apt install ./pepe-resume_1.0.0_amd64.deb` |
-| Arch, Manjaro | `pepe-resume-1.0.0-1-x86_64.pkg.tar.zst`, then `sudo pacman -U pepe-resume-1.0.0-1-x86_64.pkg.tar.zst` |
-| Other Linux | `pepe-resume-1.0.0-linux-x86_64.tar.gz`. Unpack it, then run `./install.sh` in the unpacked folder |
+| Windows | `PepeResume-Setup-1.1.0.exe` |
+| Ubuntu 22.04 or newer, Debian 12 or newer | `pepe-resume_1.1.0_amd64.deb`, then `sudo apt install ./pepe-resume_1.1.0_amd64.deb` |
+| Arch, Manjaro | `pepe-resume-1.1.0-1-x86_64.pkg.tar.zst`, then `sudo pacman -U pepe-resume-1.1.0-1-x86_64.pkg.tar.zst` |
+| Other Linux | `pepe-resume-1.1.0-linux-x86_64.tar.gz`. Unpack it, then run `./install.sh` in the unpacked folder |
 
 The Windows installer is not signed, so Windows may show an "unknown publisher" warning. Linux needs a desktop with Vulkan or OpenGL, on X11 or Wayland.
 
@@ -193,8 +197,8 @@ The LaTeX checks and installer steps are described in [ARCHITECTURE.md](ARCHITEC
 
 ## Status
 
-- **Version:** 1.0.0, released in December 2026.
-- **First commit:** December 2026. **Latest commit:** December 2026. The public history is a single commit.
+- **Version:** 1.1.0, released in December 2026.
+- **First commit:** December 2026. **Latest commit:** December 2026.
 - **Contributors:** Shivam Deolankar is the only author in the git history.
 - **Live link:** none, as this is a desktop program. Downloads are on the [releases page](https://github.com/D3athSkulll/PepeResume/releases/latest).
 - **Automation:** no CI is set up. Tests and installers are run by hand.

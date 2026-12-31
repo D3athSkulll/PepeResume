@@ -148,7 +148,7 @@ fn type_of(v: &Val, chunk: &str) -> Type {
         Val::Str(_) => Type::Text,
         Val::Obj(_) => if v.has("institution") { Type::Education } else { Type::Other },
         Val::Arr(a) => {
-            if a.iter().all(|x| x.as_str().is_some()) { return if chunk.contains(".join(") && !chunk.contains("pos_item") { Type::Tags } else { Type::Bullets }; }
+            if a.iter().all(|x| x.as_str().is_some()) { return if chunk.contains("tagline(") || chunk.contains(".join(") && !chunk.contains("pos_item") { Type::Tags } else { Type::Bullets }; }
             let has = |k| a.iter().any(|x| x.has(k));
             if has("institution") { Type::Education } else if has("category") { Type::Skills } else if has("bullets") { Type::Entries } else if has("text") { Type::Positions } else { Type::Other }
         }
@@ -417,6 +417,13 @@ fn try_bullets(t: &str) -> Option<Body> {
     Some((Type::Positions, Val::Arr(data), Look::default()))
 }
 fn try_tags(t: &str) -> Option<Body> {
+    if t.trim_start().starts_with("#tagline(") {
+        let at = t.find('#')?;
+        let c = parse_prefix(t, at + 1)?;
+        if !t[c.e..].trim().is_empty() { return None; }
+        let items = c.call()?.1.first()?.node.items().iter().map(|a| t[a.node.s..a.node.e].strip_prefix('[').and_then(|x| x.strip_suffix(']')).map(|x| Val::str(x.trim()))).collect::<Option<Vec<_>>>()?;
+        return Some((Type::Tags, Val::Arr(items), Look { sep: Some(TAG_SEP.into()), ..Default::default() }));
+    }
     if !t.contains(TAG_SEP) || t.contains("\n\n") { return None; }
     Some((Type::Tags, Val::Arr(t.split(TAG_SEP).map(|x| Val::str(x.trim())).collect()), Look { sep: Some(TAG_SEP.into()), ..Default::default() }))
 }
@@ -550,6 +557,7 @@ fn emit_inline(sec: &Section, sigs: &Sigs) -> R<String> {
     let join = |f: &dyn Fn(&Val) -> String| items.iter().map(f).collect::<Vec<_>>().join("\n");
     let b = match sec.kind {
         Type::Text => indent(sec.data.text(), ind),
+        Type::Tags if sigs.get("tagline").is_some() => format!("{ind}#tagline((\n{}\n{ind}))", items.iter().map(|t| format!("{ind}  [{}],", t.text())).collect::<Vec<_>>().join("\n")),
         Type::Tags => format!("{ind}{}", items.iter().map(Val::text).collect::<Vec<_>>().join(&format!(" {} ", l.sep.as_deref().unwrap_or(TAG_SEP)))),
         Type::Bullets => join(&|t| emit_bullet(t.text(), ind)),
         Type::Positions => join(&|p| emit_bullet(&if p.obj().len() == 1 { p.get("text").map_or("", Val::text).into() } else if let Some(s) = p.as_str() { s.to_string() } else { format!("#pos_item({})", one_line(p)) }, ind)),
@@ -609,6 +617,7 @@ fn emit_chunk(sec: &Section, sigs: &Sigs, src: &str) -> R<String> {
     match sec.kind {
         Type::Text if sec.loose => Ok(if sec.data.text().trim() == "#pagebreak()" { format!("{mark}\n  pagebreak()\n  let _ = {d}") } else { format!("{mark}\n  parbreak()\n  {}\n  parbreak()", eval_call(&d, &text, src)) }),
         Type::Text => wrap(format!("    #{}", eval_call(&d, &text, src))),
+        Type::Tags if sigs.get("tagline").is_some() => wrap(format!("    #tagline({d}.map(item => {}))", eval_call("item", &text, src))),
         Type::Tags => wrap(format!("    #{d}.map(item => {}).join([ {} ])", eval_call("item", &text, src), l.sep.as_deref().unwrap_or(TAG_SEP))),
         Type::Bullets => wrap(format!("    #for item in {d} [\n      - #{}\n    ]", eval_call("item", &text, src))),
         Type::Positions => wrap(format!("    #for item in {d} [\n      - #pos_item(item)\n    ]")),
@@ -941,6 +950,19 @@ fn mark_loose(src: &str) -> R<String> {
     Ok(out)
 }
 
+/// Adds the helper that prints highlights, and uses it for the ones already there.
+pub fn with_tagline(src: &str) -> R<String> {
+    if signatures(src).get("tagline").is_some() { return Ok(src.into()); }
+    let Some(m) = re!(r"(?m)^#let section\(").find(src).ok().flatten() else { return Ok(src.into()) };
+    let helper = include_str!("../assets/tagline.typ").replace("\r\n", "\n");
+    let mut out = format!("{}{helper}{}", &src[..m.start()], &src[m.start()..]);
+    let d = open(&out)?;
+    if d.format == Format::Renderer { return Ok(re!(r"#([\w.]+\.map\(item => eval\(item[^\n]*?\)\))\.join\(\[\s*#h\(1\.5pt\)•#h\(1\.5pt\)\s*\]\)").replace_all(&out, "#tagline($1)").into_owned()); }
+    for s in d.sections.iter().rev().filter(|s| s.kind == Type::Tags && !s.hidden) { out = splice(&out, s.code.0, s.code.1, &emit_inline(s, &d.sigs)?); }
+    open(&out)?;
+    Ok(out)
+}
+
 /// Gives the section helper a switch for its title and line.
 fn with_heading_switch(src: &str) -> R<String> {
     let sigs = signatures(src);
@@ -1028,6 +1050,9 @@ fn set_shown(src: &str, i: usize, n: usize, on: bool) -> R<String> {
 }
 
 pub fn apply(src: &str, target: Target, op: &Op) -> R<String> {
+    // Highlights that wrap must not leave a dot at the end of the line.
+    let tidy;
+    let src = if matches!(op, Op::SecAdd { kind: Type::Tags, .. }) || matches!(op, Op::Set(..) | Op::Insert(..) | Op::Remove(..) | Op::Move(..)) && matches!(target, Target::Sec(i) if open(src)?.sections.get(i).is_some_and(|s| s.kind == Type::Tags && !s.hidden)) { tidy = with_tagline(src)?; &tidy[..] } else { src };
     if let (Op::Show(n, on), Target::Sec(i)) = (op, target) { return set_shown(src, i, *n, *on); }
     if let (Op::SecHeading(on) | Op::SecDates(on), Target::Sec(i)) = (op, target) {
         let src = mark_loose(src)?;
@@ -1212,4 +1237,24 @@ pub fn set_icons(src: &str, on: bool) -> R<String> {
         // Files that started with icons keep their taller lines in both styles; the others keep their normal ones.
         .replace("${edges}", if pill { "" } else { ", top-edge: \"baseline\", bottom-edge: \"baseline\"" }).replace("${strut}", if pill { "box(width: 0pt, hide(fa-icon(\"link\")))" } else { "none" });
     Ok(splice(&out, at, at, &format!("{block}\n")))
+}
+
+/// Whether the line of highlights and the summary under the name are printed.
+pub fn intro(d: &Doc) -> (bool, bool) { let on = |k| intro_at(d, k).is_some_and(|i| !d.sections[i].hidden); (on(Type::Tags), on(Type::Text)) }
+fn intro_at(d: &Doc, k: Type) -> Option<usize> {
+    let want = if k == Type::Tags { "highlight" } else { "summary" };
+    d.sections.iter().position(|s| s.kind == k && !s.loose && format!("{} {}", s.key(), s.name()).to_lowercase().contains(want))
+}
+/// Prints highlights, a summary, both or neither under the name. A missing one is added with `data`, or a sample; the other is hidden, never deleted.
+pub fn set_intro(src: &str, highlights: bool, summary: bool, data: (Option<Val>, Option<Val>)) -> R<String> {
+    let mut out = src.to_string();
+    for (kind, on, title, data) in [(Type::Tags, highlights, "Highlights", data.0), (Type::Text, summary, "Summary", data.1)] {
+        let d = open(&out)?;
+        match intro_at(&d, kind) {
+            Some(i) if d.sections[i].hidden == on => out = apply(&out, Target::Sec(i), &Op::SecHide)?,
+            None if on => { let index = if kind == Type::Text { intro_at(&d, Type::Tags).filter(|i| *i == 0).map_or(0, |i| i + 1) } else { 0 }; out = apply(&out, Target::Header, &Op::SecAdd { kind, title: title.into(), index, data })?; }
+            _ => {}
+        }
+    }
+    Ok(out)
 }

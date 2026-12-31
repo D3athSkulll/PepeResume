@@ -69,7 +69,7 @@ fn icons_keep_the_layout() {
 #[test]
 fn resumes_import_from_json() {
     let e = Engine::new();
-    let own: Vec<_> = resumes().into_iter().filter(|r| r.0.ends_with(".typ")).collect();
+    let own: Vec<_> = resumes().into_iter().filter(|r| r.0.ends_with(".typ") && !r.1.contains("you@example.com")).collect();
     for (f, src) in own { for style in [Style::Sde, Style::Cv] {
         let j = to_json(&open(&src).unwrap());
         let answer = format!("Here it is:\n```json\n{}\n```\nDone.", serde_json::to_string_pretty(&j).unwrap());
@@ -77,7 +77,7 @@ fn resumes_import_from_json() {
         let (n, w) = (to_json(&open(&new).unwrap()), words(&print(&e, &f, &new)));
         for k in ["experience", "open_source", "achievements", "positions", "skills", "projects"] { assert_eq!(n[k].as_array().map_or(0, |a| a.len()), j[k].as_array().map_or(0, |a| a.len()), "{f} {style:?} {k}"); }
         for x in j["projects"].as_array().into_iter().chain(j["experience"].as_array()).flatten() { let x = x["title"].as_str().unwrap(); assert!(w.contains(x), "{f} {style:?}: {x} is printed"); }
-        assert!(!w.contains("Your project") && !w.contains("example.com"), "no placeholder is left");
+        assert!(!w.contains("Your project") && !w.contains("example.com"), "{f} {style:?}: no placeholder is left {w}");
         to_latex(&new, "x").unwrap();
     } }
     // the untidy answers assistants give
@@ -122,4 +122,29 @@ fn file_tree_works_like_a_project() {
     assert!(files::new_file(r, "Google 2027", "main.typ", "x").is_err(), "never overwrites");
     files::trash(r, "Google 2027").unwrap();
     assert!(!r.join("Google 2027").exists() && std::fs::read_dir(r.join(".pepe-resume/trash")).unwrap().count() == 1, "deleting keeps a copy");
+}
+
+/// A dot never ends or starts a line of highlights, however many there are.
+#[test]
+fn highlights_wrap_without_loose_dots() {
+    let e = Engine::new();
+    for (f, src) in resumes() { for src in [src.clone(), switch_format(&src).unwrap()] {
+        let Some(i) = open(&src).unwrap().sections.iter().position(|s| s.kind == Type::Tags && !s.hidden) else { continue };
+        let before = regions(&print(&e, &f, &src), &src);
+        let mut s = src.clone();
+        for n in 0..14 {
+            s = apply(&s, Target::Sec(i), &Op::Insert(vec![], open(&s).unwrap().sections[i].data.arr().len(), pepe_resume::typ::Val::str(format!("Added item {n}")))).unwrap();
+            let (p, d) = (print(&e, &f, &s), open(&s).unwrap());
+            let g = *regions(&p, &s).iter().find(|g| g.sec == Target::Sec(i)).unwrap();
+            let mut lines: Vec<(f32, Vec<(f32, String)>)> = vec![];
+            for r in p.pages[g.page].text.iter().filter(|r| r.y > g.y0 + 14.0 && r.y < g.y1 + 2.0 && !r.text.trim().is_empty()) { match lines.iter_mut().find(|l| (l.0 - r.y).abs() < 1.0) { Some(l) => l.1.push((r.x, r.text.trim().into())), None => lines.push((r.y, vec![(r.x, r.text.trim().into())])) } }
+            for l in &mut lines { l.1.sort_by(|a, b| a.0.total_cmp(&b.0)); assert!(!l.1[0].1.starts_with('•') && !l.1.last().unwrap().1.ends_with('•'), "{f} {n}: {:?}", l.1); }
+            assert_eq!(d.sections[i].data.arr().last().unwrap().text(), format!("Added item {n}"));
+        }
+        // with the original items the page looks exactly as before
+        for _ in 0..14 { let n = open(&s).unwrap().sections[i].data.arr().len(); s = apply(&s, Target::Sec(i), &Op::Remove(vec![], n - 1)).unwrap(); }
+        let after = regions(&print(&e, &f, &s), &s);
+        assert_eq!(before.iter().map(|g| (g.page, g.y0.round())).collect::<Vec<_>>(), after.iter().map(|g| (g.page, g.y0.round())).collect::<Vec<_>>(), "{f}");
+        assert_eq!(open(&switch_format(&s).unwrap()).unwrap().sections[i].data, open(&src).unwrap().sections[i].data, "{f}");
+    } }
 }

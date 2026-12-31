@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gzipSync, zstdCompressSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-const [bin, out] = process.argv.slice(2), V = '1.0.0', here = new URL('.', import.meta.url);
+const [bin, out] = process.argv.slice(2), V = '1.1.0', here = new URL('.', import.meta.url);
 const text = f => Buffer.from(readFileSync(new URL(f, here), 'utf8').replace(/\r\n/g, '\n'));
 function tar(entries, pack = b => gzipSync(b, { level: 9 })) {
   const parts = [];

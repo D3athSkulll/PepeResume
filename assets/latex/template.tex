@@ -6,7 +6,7 @@
 % ============================================================
 \documentclass[10pt]{article} % exact sizes are set below
 
-\usepackage[a4paper, left=@mx@, right=@mx@, top=@top@, bottom=@my@, headheight=0bp, headsep=0bp, footskip=0bp]{geometry}
+\usepackage[@paper@, left=@mx@, right=@mx@, top=@top@, bottom=@my@, headheight=0bp, headsep=0bp, footskip=0bp]{geometry}
 \usepackage{iftex}
 \usepackage{xcolor}
 @fontawesome@\ifPDFTeX
@@ -22,8 +22,9 @@
 \usepackage[hidelinks, pdfauthor={@person@}, pdftitle={@file@}]{hyperref}
 
 % ---------------- Colors ----------------
-\definecolor{accent}{HTML}{000080} % navy blue, same as hsl(240,100%,25%)
-\definecolor{sgrey}{HTML}{444444}
+\definecolor{accent}{HTML}{@accent@} % name, titles and links
+\definecolor{sgrey}{HTML}{@sgrey@}  % section titles
+\definecolor{ink}{HTML}{@ink@}    % all other text
 
 % ============================================================
 %  FONT SIZE CONTROL PANEL
@@ -32,7 +33,7 @@
 % ============================================================
 \newlength{\nameFontSize}         \setlength{\nameFontSize}{@name_size@}          % name at the top
 \newlength{\sectionTitleFontSize} \setlength{\sectionTitleFontSize}{@big@}  % section titles
-\newlength{\entryTitleFontSize}   \setlength{\entryTitleFontSize}{@big@}    % entry titles
+\newlength{\entryTitleFontSize}   \setlength{\entryTitleFontSize}{@entry_size@}    % entry titles
 \newlength{\bodyFontSize}         \setlength{\bodyFontSize}{@base@}           % everything else
 \newlength{\skillFontSize}        \setlength{\skillFontSize}{@skill@}           % technical skills
 \newlength{\codeFontSize}         \setlength{\codeFontSize}{@code@}          % `code` words
@@ -48,10 +49,12 @@
 \newlength{\secTopSpace}       \setlength{\secTopSpace}{@sec_top@}         % last line of a section to the next section title
 \newlength{\secTitleRuleGap}   \setlength{\secTitleRuleGap}{@rule@}      % section title to the line beside or under it
 \newlength{\secRuleGap}        \setlength{\secRuleGap}{@sec_rule@}          % section title to the first line of its content
-\newlength{\secContentPad}     \setlength{\secContentPad}{8bp}       % left and right padding of the content
+\newlength{\secContentPad}     \setlength{\secContentPad}{@pad@}       % left and right padding of the content
 \newlength{\entryGap}          \setlength{\entryGap}{@entry_gap@}            % last bullet of an entry to the next entry title
 \newlength{\entryEndSpace}     \setlength{\entryEndSpace}{@entry_end@}       % extra space after the last entry of a section
 \newlength{\bulletIndent}      \setlength{\bulletIndent}{@bullet@}       % bullet to its text
+\newlength{\bulletLeft}        \setlength{\bulletLeft}{@list_indent@}       % left edge to the bullet
+\newlength{\bulletLineHeight}  \setlength{\bulletLineHeight}{@item_gap@}     % between two bullets
 \newlength{\eduGap}            \setlength{\eduGap}{@edu_gap@}             % extra space between two schools
 \newlength{\skillTopSpace}     \setlength{\skillTopSpace}{@skill_top@}       % extra space above the skills table
 \newlength{\skillRowSep}       \setlength{\skillRowSep}{@skill_row@}         % between two rows of the skills table
@@ -104,7 +107,8 @@
   \grid\leftskip=\secContentPad\rightskip=\dimexpr\secContentPad\relax plus 1fil\relax}
   {\par\ifhasentry\global\sectionTail=\entryEndSpace\fi}
 \newcommand{\paragraphgap}{\down{@para@}}
-\newcommand{\tagsep}{\ \hspace*{1.5bp}\textbullet\hspace*{1.5bp}\ }
+% The dot between two highlights. It disappears where the line breaks
+\newcommand{\tagsep}{\unskip\setbox\boxR=\hbox{\ \hspace*{1.5bp}\textbullet\hspace*{1.5bp}\ }\penalty0\cleaders\copy\boxR\hskip\wd\boxR\relax\ignorespaces}
 % \splitrow{left}{right}: one line with text on both sides
 \newcommand{\splitrow}[2]{\fullline{\bodyLineHeight}{\hskip\secContentPad#1\hfil#2\hskip\secContentPad}}
 
@@ -123,8 +127,11 @@
 \newcommand{\entrytools}[1]{\textbar\hspace*{4bp}\ital{#1}}
 
 % ---------------- Tight bullet list ----------------
-\newenvironment{tightlist}{\par\def\item{\par\hangindent=\bulletIndent\hangafter=1
-  \noindent\hbox to\bulletIndent{\textbullet\hfil}\ignorespaces}}{\par}
+\newif\iffirstitem
+% The optional value is the extra gap above the first bullet
+\newenvironment{tightlist}[1][\bulletLineHeight-\bodyLineHeight]{\down{#1}\firstitemtrue\def\item{\par\iffirstitem\firstitemfalse\else\down{\bulletLineHeight-\bodyLineHeight}\fi
+  \hangindent=\dimexpr\bulletLeft+\bulletIndent\relax\hangafter=1
+  \noindent\hbox to\hangindent{\hskip\bulletLeft\textbullet\hfil}\ignorespaces}}{\par}
 
 % ---------------- Technical skills ----------------
 \newlength{\skillLabelWidth}\newcount\skillLines
@@ -139,7 +146,7 @@
 \NewDocumentEnvironment{skilltable}{+b}{\global\skillLabelWidth=0pt \let\skill\measureskill #1%
   \par\down{\skillTopSpace}\let\skill\printskill #1}{\down{5bp}}
 
-\begin{document}
+\begin{document}\color{ink}
 \normalsize\grid
 % Fixed word spaces, so lines break where Typst breaks them
 \newcommand{\fixspaces}[1]{{\size{#1}\fontdimen3\font=0pt \fontdimen4\font=0pt \bfseries\fontdimen3\font=0pt \fontdimen4\font=0pt

@@ -59,13 +59,50 @@ fn entry(e: &Value) -> Val {
     Val::Obj(o)
 }
 
-/// Builds a resume in one of the two styles. Also reports what needed a decision.
-pub fn from_json(j: &Value, style: Style) -> R<(String, Vec<String>)> {
+/// What goes into a new resume, already as Typst values.
+pub struct Parts { pub name: Val, pub contact: Vec<Val>, pub summary: String, pub lists: Vec<(&'static str, Vec<Val>)>, pub other: Vec<(String, Vec<Val>)> }
+
+/// Fills a template. Sections without content are left out.
+pub fn assemble(style: Style, p: Parts, notes: &mut Vec<String>) -> R<String> {
     let mut src = template(style).replace("\r\n", "\n");
-    let mut notes = vec![];
     let step = |src: &mut String, t: Target, op: Op| -> R<()> { *src = doc::apply(src, t, &op)?; Ok(()) };
     let at = |src: &str, key: &str| doc::open(src).ok().and_then(|d| d.sections.iter().position(|s| s.key() == key)).map(Target::Sec);
-    if !s(&j["name"]).is_empty() { step(&mut src, Target::Header, Op::Set(vec!["name".into()], Some(plain(&j["name"]))))?; }
+    if !p.name.text().is_empty() { step(&mut src, Target::Header, Op::Set(vec!["name".into()], Some(p.name)))?; }
+    if !p.contact.is_empty() { step(&mut src, Target::Header, Op::Set(vec!["contact".into()], Some(Val::Arr(p.contact.chunks(3).map(|r| Val::Arr(r.to_vec())).collect()))))?; }
+    for (key, mut v) in p.lists {
+        if key == "projects" && style == Style::Cv {
+            let mut order: Vec<Val> = vec![];
+            for p in &mut v { if !p.has("type") { p.set("type", Val::str("Other")); } let t = p.get("type").unwrap().clone(); if !order.contains(&t) { order.push(t); } }
+            if !order.is_empty() { if let Some(t) = at(&src, "projects") { step(&mut src, t, Op::Set(vec!["project_order".into()], Some(Val::Arr(order))))?; } }
+        }
+        let Some(t) = at(&src, key) else { continue };
+        if v.is_empty() { step(&mut src, t, Op::SecRemove)?; continue; }
+        if ["experience", "projects"].contains(&key) { for e in &mut v { if !e.has("subtitle") { e.set("subtitle", Val::str("")); } } }
+        // The section learns to print several schools, or entries without dates.
+        let undated = v.iter().any(|e| !e.has("from"));
+        if key == "education" || (["experience", "open_source"].contains(&key) && undated) { step(&mut src, t, Op::SecDates(true))?; }
+        step(&mut src, t, Op::Set(vec![], Some(Val::Arr(v))))?;
+    }
+    match (at(&src, "summary"), p.summary.is_empty()) {
+        (Some(t), false) => step(&mut src, t, Op::Set(vec![], Some(Val::Str(p.summary))))?,
+        (Some(t), true) => step(&mut src, t, Op::SecRemove)?,
+        (None, false) => {
+            step(&mut src, Target::Header, Op::SecAdd { kind: Type::Text, title: "Summary".into(), index: 1, data: Some(Val::Str(p.summary)) })?;
+            if let Some(t) = at(&src, "summary") { step(&mut src, t, Op::SecHide)?; notes.push("The SDE style has no summary, so yours is kept hidden".into()); }
+        }
+        _ => {}
+    }
+    for (title, b) in p.other {
+        if title.is_empty() || b.is_empty() { continue; }
+        let n = doc::open(&src)?.sections.len();
+        step(&mut src, Target::Header, Op::SecAdd { kind: Type::Bullets, title, index: n, data: Some(Val::Arr(b)) })?;
+    }
+    Ok(src)
+}
+
+/// Builds a resume in one of the two styles. Also reports what needed a decision.
+pub fn from_json(j: &Value, style: Style) -> R<(String, Vec<String>)> {
+    let mut notes = vec![];
     // AI tools do not always keep to the field names they were given.
     let first = |c: &Value, keys: &[&str]| keys.iter().map(|k| s(&c[*k])).find(|t| !t.is_empty()).unwrap_or_default();
     let rows = match &j["contact"] { Value::Object(m) if !m.contains_key("label") && !m.contains_key("href") => m.values().flat_map(list).collect(), v => list(v) };
@@ -75,7 +112,6 @@ pub fn from_json(j: &Value, style: Style) -> R<(String, Vec<String>)> {
         let h = if !h.is_empty() { h } else if l.contains('@') { format!("mailto:{l}") } else if l.starts_with('+') { format!("tel:{}", l.replace([' ', '-', '(', ')'], "")) } else if l.contains('.') { format!("https://{l}") } else { return None };
         Some(Val::Obj(vec![("label".into(), Val::Str(l)), ("href".into(), Val::Str(h))]))
     }).collect();
-    if !contact.is_empty() { step(&mut src, Target::Header, Op::Set(vec!["contact".into()], Some(Val::Arr(contact.chunks(3).map(|r| Val::Arr(r.to_vec())).collect()))))?; }
     if contact.is_empty() { notes.push("No contact details were found. Replace the sample ones under Name and contact".into()); }
     let entries = |k: &str| list(&j[k]).iter().map(entry).collect::<Vec<_>>();
     let marks = |k: &str| list(&j[k]).iter().map(mark).filter(|v| !v.text().is_empty()).collect::<Vec<_>>();
@@ -84,37 +120,9 @@ pub fn from_json(j: &Value, style: Style) -> R<(String, Vec<String>)> {
     let positions: Vec<Val> = list(&j["positions"]).iter().map(|p| { let mut o = vec![]; put(&mut o, "text", if p.is_string() { mark(p) } else { mark(&p["text"]) }); put(&mut o, "href", plain(&p["href"])); if o.len() > 1 { o.push(("label".into(), if s(&p["label"]).is_empty() { Val::str("Link") } else { plain(&p["label"]) })); } Val::Obj(o) }).filter(|p| p.has("text")).collect();
     let skills: Vec<Val> = match &j["skills"] { Value::Object(m) => m.iter().map(|(k, v)| (Val::str(k), v.clone())).collect::<Vec<_>>(), v => list(v).iter().map(|x| (plain(&x["category"]), x["items"].clone())).collect() }
         .into_iter().map(|(c, i)| Val::Obj(vec![("category".into(), c), ("items".into(), Val::Arr(match &i { Value::String(t) => crate::typ::split_list(t).into_iter().map(Val::Str).collect(), i => list(i).iter().map(plain).collect() }))])).collect();
-    let mut projects = entries("projects");
-    if style == Style::Cv {
-        let mut order: Vec<Val> = vec![];
-        for p in &mut projects { if !p.has("type") { p.set("type", Val::str("Other")); } let t = p.get("type").unwrap().clone(); if !order.contains(&t) { order.push(t); } }
-        if !order.is_empty() { if let Some(t) = at(&src, "projects") { step(&mut src, t, Op::Set(vec!["project_order".into()], Some(Val::Arr(order))))?; } }
-    }
-    let all: [(&str, Vec<Val>); 8] = [("highlights", marks("highlights")), ("education", education), ("experience", entries("experience")), ("open_source", entries("open_source")), ("projects", projects), ("achievements", marks("achievements")), ("positions", positions), ("skills", skills)];
-    for (key, v) in all {
-        let Some(t) = at(&src, key) else { continue };
-        if v.is_empty() { step(&mut src, t, Op::SecRemove)?; continue; }
-        // The section learns to print several schools, or entries without dates.
-        let undated = v.iter().any(|e| !e.has("from"));
-        if key == "education" || (["experience", "open_source"].contains(&key) && undated) { step(&mut src, t, Op::SecDates(true))?; }
-        step(&mut src, t, Op::Set(vec![], Some(Val::Arr(v))))?;
-    }
-    let summary = safe(&s(&j["summary"]));
-    match (at(&src, "summary"), summary.is_empty()) {
-        (Some(t), false) => step(&mut src, t, Op::Set(vec![], Some(Val::Str(summary))))?,
-        (Some(t), true) => step(&mut src, t, Op::SecRemove)?,
-        (None, false) => {
-            step(&mut src, Target::Header, Op::SecAdd { kind: Type::Text, title: "Summary".into(), index: 1, data: Some(Val::Str(summary)) })?;
-            if let Some(t) = at(&src, "summary") { step(&mut src, t, Op::SecHide)?; notes.push("The SDE style has no summary, so yours is kept hidden".into()); }
-        }
-        _ => {}
-    }
-    for o in list(&j["other"]) {
-        let (title, b) = (s(&o["title"]), list(&o["bullets"]).iter().map(mark).filter(|v| !v.text().is_empty()).collect::<Vec<_>>());
-        if title.is_empty() || b.is_empty() { continue; }
-        let n = doc::open(&src)?.sections.len();
-        step(&mut src, Target::Header, Op::SecAdd { kind: Type::Bullets, title, index: n, data: Some(Val::Arr(b)) })?;
-    }
+    let lists = vec![("highlights", marks("highlights")), ("education", education), ("experience", entries("experience")), ("open_source", entries("open_source")), ("projects", entries("projects")), ("achievements", marks("achievements")), ("positions", positions), ("skills", skills)];
+    let other = list(&j["other"]).iter().map(|o| (s(&o["title"]), list(&o["bullets"]).iter().map(mark).filter(|v| !v.text().is_empty()).collect())).collect();
+    let src = assemble(style, Parts { name: plain(&j["name"]), contact, summary: safe(&s(&j["summary"])), lists, other }, &mut notes)?;
     if src.contains("UNREADABLE") { notes.push("Some parts of the old resume were unreadable. Search for UNREADABLE and fill them in".into()); }
     doc::open(&src)?;
     Ok((src, notes))

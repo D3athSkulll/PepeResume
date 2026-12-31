@@ -1,8 +1,10 @@
 pub mod doc;
 pub mod engine;
 pub mod files;
+pub mod hub;
 pub mod import;
 pub mod latex;
+pub mod layout;
 pub mod pagemap;
 pub mod prompts;
 pub mod save;

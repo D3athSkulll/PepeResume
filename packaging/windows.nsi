@@ -8,7 +8,7 @@ Unicode true
 !ifndef OUT
   !define OUT "..\dist"
 !endif
-!define VERSION "1.0.0"
+!define VERSION "1.1.0"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PepeResume"
 Name "PepeResume"
 OutFile "${OUT}\PepeResume-Setup-${VERSION}.exe"

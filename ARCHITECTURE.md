@@ -23,6 +23,9 @@
 |---|---|
 | `gpui/src/main.rs` | The window: toolbar, sections, page preview, themes, undo, and the background threads. |
 | `gpui/src/form.rs`, `code.rs`, `tree.rs`, `dialogs.rs` | Forms; code colours and completion; the file tree; settings, prompts and other dialogs. |
+| `gpui/src/layout.rs` | The Layout panel, My details, and the highlights or summary buttons. |
+| `src/layout.rs` | The layout settings. Each one is a number already in the `.typ` file, found and rewritten in place. |
+| `src/hub.rs` | The central file: shared layout, details from every resume, and changing one detail in many resumes. |
 | `src/syntax.rs` | Colours and completion for Typst and LaTeX code. |
 | `src/typ.rs` | Small Typst scanner. Every value keeps its position in the source, so edits can be spliced in. |
 | `src/doc.rs` | The document model: opens both code styles, applies edits, switches style, switches links between labels and icons, and handles links inside text. |
@@ -35,7 +38,7 @@
 | `src/import.rs` | Resumes as JSON, in and out. |
 | `src/tui.rs` | The terminal version (`pepe-resume-tui`), built with Ratatui on the same document code. |
 | `packaging/` | Installers for Windows (NSIS), Debian/Ubuntu, Arch, and other Linux systems. |
-| `tests/` | `core.rs`: edits change only their target. `print.rs`: what is printed, imported and saved. |
+| `tests/` | `core.rs`: edits change only their target. `print.rs`: what is printed, imported and saved. `layout.rs`: the layout settings and the central file. |
 | `assets/latex/template.tex` | The LaTeX preamble. `@name@` marks a value filled in by `latex.rs`. |
 | `assets/link-style.typ` | The helper added to a resume when its link style is switched. |
 
@@ -44,11 +47,21 @@
 - **Data + renderer** (`assets/templates/sde.typ`): all content in `#let resume_data = (…)`, printed by `#let render(data) = {…}`.
 - **Inline**: direct `#section(title: "…")[…]` calls. Marker comments such as `// — Projects — {"key":"projects"}` keep what is needed to switch back.
 
+### The central file
+
+`pepe-resume.json` sits beside the resumes, in the open folder or in a project folder of its own.
+
+- `layout.shared` holds the values set while a resume follows the shared layout. Saving writes them into the other followers. `layout.own` lists the resumes with their own layout. Resumes in other folders never follow it.
+- `details` holds name, contacts, education, jobs, projects and so on, collected from the resumes. Saving a resume adds what is new. Editing **My details** offers the change to each resume that still has the old text.
+
+The `.typ` files stay complete on their own. Deleting the central file loses only the shared layout and the collected details.
+
 ### Files the program writes
 
 | Where | What |
 |---|---|
 | Beside the resume | `Name.pdf` and `latex/Name.tex` on each save (both can be turned off) |
+| `pepe-resume.json` | The central file |
 | `.pepe-resume/backups/` | The previous versions of every file it replaced (30 unless changed in Settings) |
 | `%LOCALAPPDATA%\PepeResume` or `~/.local/share/pepe-resume` | Settings and LaTeX build files |
 
@@ -72,12 +85,13 @@ RESUMES=<folder with the .typ files> cargo test        # edits, printing, import
 cargo build --example tex                              # needed by the two LaTeX checks
 ENGINE=pdflatex node test/latex.mjs <outdir> <a.typ>   # word positions, LaTeX against Typst
 node test/colour.mjs <outdir> <a>                      # ink colours, LaTeX against Typst
+cargo run --example knob -- <a.typ> [<out.typ> key=value]   # list or change layout settings
 ```
 
 Installers, after a release build. For Linux, build in the container described by `packaging/build.Dockerfile`, so the program also runs on older systems:
 
 ```
-makensis packaging/windows.nsi                              # dist/PepeResume-Setup-1.0.0.exe
+makensis packaging/windows.nsi                              # dist/PepeResume-Setup-1.1.0.exe
 node packaging/linux.mjs <folder with the Linux programs> dist   # .deb, .pkg.tar.zst and .tar.gz
 ```
 

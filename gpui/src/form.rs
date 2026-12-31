@@ -5,7 +5,7 @@ use pepe_resume::typ::split_list;
 pub enum Box_ { Line(Entity<InputState>), Text(Entity<TextareaState>) }
 /// How typed text becomes a value.
 #[derive(Clone, Copy, PartialEq)]
-pub enum Kind { Text, Optional, List, Date, Title }
+pub enum Kind { Text, Optional, List, Date, Title, Layout }
 pub struct Field { boxed: Box_, path: doc::Path, kind: Kind, from_doc: String, pub held: Option<String>, _sub: Subscription }
 impl Field {
     pub fn text(&self, cx: &App) -> String { match &self.boxed { Box_::Line(e) => e.read(cx).value().to_string(), Box_::Text(e) => e.read(cx).value().to_string() } }
@@ -19,14 +19,14 @@ fn bytes(t: &str, r: std::ops::Range<usize>) -> std::ops::Range<usize> { let b =
 
 impl Studio {
     /// The text box for one value, created on first use and refreshed when the document changes under it.
-    fn field(&mut self, path: &doc::Path, value: &str, kind: Kind, multi: bool, w: &mut Window, cx: &mut Cx) -> AnyElement {
+    pub fn field(&mut self, path: &doc::Path, value: &str, kind: Kind, multi: bool, w: &mut Window, cx: &mut Cx) -> AnyElement {
         let k = key(path);
         if !self.fields.contains_key(&k) {
             let (v, id) = (value.to_string(), k.clone());
             let on = move |t: &mut Studio, e: &InputEvent, w: &mut Window, cx: &mut Cx| match e {
                 InputEvent::Change => t.typed(&id, cx),
                 InputEvent::Focus => { t.active = Some(id.clone()); }
-                InputEvent::Blur => if t.fields.get(&id).is_some_and(|f| f.held.is_some()) { t.fail("That text would break the section, so the previous text is back.", w, cx); t.fields.remove(&id); cx.notify(); },
+                InputEvent::Blur => if t.fields.get(&id).is_some_and(|f| f.held.is_some()) { t.fail(if kind == Kind::Layout { "That value can’t be used, so the previous one is back." } else { "That text would break the section, so the previous text is back." }, w, cx); t.fields.remove(&id); cx.notify(); },
                 InputEvent::PressEnter { shift: false, .. } => t.enter(&id, w, cx),
                 _ => {}
             };
@@ -41,7 +41,9 @@ impl Studio {
         }
         let f = &self.fields[&k];
         if f.from_doc != value {
-            if f.text(cx).trim() != value.trim() { f.put(value, w, cx); }
+            let now = f.text(cx);
+            let same = now.trim() == value.trim() || kind == Kind::Layout && (now.trim().parse::<f64>().is_ok_and(|n| value.parse() == Ok(n)) || pepe_resume::layout::read_hex(&now).is_some_and(|h| h == value));
+            if !same { f.put(value, w, cx); }
             self.fields.get_mut(&k).unwrap().from_doc = value.into();
         }
         let wanted = self.focus.as_ref().is_some_and(|x| x.0 == *path);
@@ -60,6 +62,14 @@ impl Studio {
         let Some(f) = self.fields.get(k) else { return };
         let (text, path, kind) = (f.text(cx), f.path.clone(), f.kind);
         if text == f.from_doc { return; }
+        if kind == Kind::Layout {
+            let Some(P::K(key)) = path.get(1) else { return };
+            let v = if pepe_resume::layout::get(&self.src, key).is_some_and(|v| matches!(v, pepe_resume::layout::Set::Num(_))) { text.trim().replace(',', ".").parse().map(pepe_resume::layout::Set::Num).map_err(|_| "Type a number".to_string()) } else { Ok(pepe_resume::layout::Set::Text(text.trim().into())) };
+            let next = v.and_then(|v| pepe_resume::layout::set(&self.src, key, &v));
+            let f = self.fields.get_mut(k).unwrap();
+            match next { Ok(n) => { f.held = None; let id = format!("layout {key}"); self.commit(n, Some(id), None, cx); } Err(e) => { f.held = Some(e); cx.notify(); } }
+            return;
+        }
         let squash = |v: Option<&Val>| v.map(|v| pepe_resume::typ::ser(v, "", "").replace("\\n", " ").split_whitespace().collect::<Vec<_>>().join(" ").replace(" \"", "\"")).unwrap_or_default();
         let val = match kind {
             Kind::Optional if text.is_empty() => Ok(None),
@@ -223,7 +233,7 @@ impl Studio {
     }
     pub fn form(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let d = self.doc.clone();
-        let body = if let Some(b) = &self.broken { div().child(format!("The code can’t be read right now: {b}. Fix it in the code pane, or press Ctrl+Z.")).into_any_element() } else if self.sel == Target::Header { self.header(w, cx) } else if let Target::Sec(i) = self.sel {
+        let body = if let Some(b) = &self.broken { div().child(format!("The code can’t be read right now: {b}. Fix it in the code pane, or press Ctrl+Z.")).into_any_element() } else if self.layout_open { self.layout_form(w, cx) } else if self.sel == Target::Header { self.header(w, cx) } else if let Target::Sec(i) = self.sel {
             let Some(sec) = d.sections.get(i) else { return div().id("form").into_any_element() };
             let mark = |id: &'static str, t: &'static str, tip: &'static str, m: &'static str, cx: &mut Cx| Button::new(id).ghost().label(t).tooltip(tip).on_click(cx.listener(move |t, _, w, cx| t.wrap(m, w, cx)));
             let title = match &sec.title { Some(t) => self.field(&vec!["#title".into()], t, Kind::Title, false, w, cx), None => div().flex_1().text_xl().font_semibold().child(sec.label.clone()).into_any_element() };
@@ -244,6 +254,6 @@ impl Studio {
                 _ => self.cards(sec, w, cx),
             }).into_any_element()
         } else { div().into_any_element() };
-        div().relative().size_full().child(div().id("form").size_full().overflow_y_scroll().track_scroll(&self.form_scroll).child(div().p_4().pb_16().child(body))).vertical_scrollbar(&self.form_scroll).into_any_element()
+        div().relative().size_full().child(div().id("form").size_full().overflow_y_scroll().track_scroll(&self.form_scroll).child(div().p_4().pb_16().when(self.is_details(), |d| d.child(div().pb_3().text_sm().text_color(cx.theme().muted_foreground).child("Everything collected from your resumes. Change something here and save, then choose which resumes to update."))).child(body))).vertical_scrollbar(&self.form_scroll).into_any_element()
     }
 }

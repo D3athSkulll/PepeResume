@@ -2,14 +2,12 @@
 // (cap-height line boxes + 0.65em leading + 1.2em paragraph gaps), so every
 // baseline lands where Typst puts it with pdfLaTeX (Overleaf's default), XeLaTeX or LuaLaTeX.
 use crate::doc::*;
-use crate::re;
+use crate::{layout, re};
 use crate::typ::{Val, R};
 use fancy_regex::Captures;
 
 const CAP: f64 = 0.658; // Libertinus Serif cap heights: regular, bold
 const BCAP: f64 = 0.645;
-const LEAD: f64 = 0.65;
-const PAR: f64 = 1.2;
 
 fn n(x: f64) -> String { let r = (x * 1e4 + 0.5).floor() / 1e4; if r == 0.0 { "0".into() } else { r.to_string() } }
 fn bp(x: f64) -> String { n(x) + "bp" }
@@ -91,7 +89,8 @@ fn pt(s: Option<&str>, d: f64) -> f64 {
     let Some(m) = s.and_then(|s| cap(re!(r"^(-?[\d.]+)\s*(pt|cm|mm|em)?"), s)) else { return d };
     m[1].parse::<f64>().unwrap_or(d) * match m.get(2).map(|u| u.as_str()) { Some("cm") => 72.0 / 2.54, Some("mm") => 72.0 / 25.4, _ => 1.0 }
 }
-struct Style { base: f64, big: f64, mx: f64, my: f64, sides: bool, before: f64, after: f64, boxed: bool, dy: f64, entry_top: f64, name_size: f64, name_track: f64, name_top: f64, sec_track: f64, skill: f64, href_line: bool, title_gap: f64, icon_gap: f64, collapse: bool }
+/// `lead`, `par` and `item` are the gaps between lines, blocks and bullets, as a share of the font size.
+struct Style { lead: f64, par: f64, item: f64, dot: f64, indent: f64, pad: f64, width: f64, entry: f64, base: f64, big: f64, mx: f64, my: f64, sides: bool, before: f64, after: f64, boxed: bool, dy: f64, entry_top: f64, name_size: f64, name_track: f64, name_top: f64, sec_track: f64, skill: f64, href_line: bool, title_gap: f64, icon_gap: f64, collapse: bool }
 fn style_of(src: &str, doc: &Doc) -> Style {
     let g = |r, t: &str, d| pt(cap1(r, t).as_deref(), d);
     let body = |n: &str| doc.sigs.get(n).map_or("", |s| s.body.as_str());
@@ -101,14 +100,18 @@ fn style_of(src: &str, doc: &Doc) -> Style {
     let (sec, title) = (body("section"), body("titlesection"));
     let vs: Vec<f64> = re!(r"(?<![\w.])v\((-?[\d.]+)pt\)").captures_iter(sec).flatten().filter_map(|m| m[1].parse().ok()).collect();
     let sub = doc.sigs.0.iter().find(|s| s.name.ends_with("subsection")).map_or("", |s| &s.body);
+    let set = |k: &str, d: f64| layout::get(src, k).map_or(d, |v| v.num());
+    let lead = set("lineSpacing", 0.65);
+    let title_size = g(re!(r"(?m)^#let big\s*=\s*(\S+)"), src, base);
     Style {
-        base, big: g(re!(r"(?m)^#let big\s*=\s*(\S+)"), src, base), mx: g(re!(r"x:\s*([\d.]+\w+)"), &mg, all), my: g(re!(r"y:\s*([\d.]+\w+)"), &mg, all),
+        lead, par: set("blockSpacing", 1.2), item: set("bulletSpacing", lead), dot: set("bulletGap", 0.5), indent: set("bulletIndent", 0.0), pad: set("contentPad", 8.0), width: set("ruleWidth", 1.0), entry: set("entrySize", title_size),
+        base, big: set("sectionSize", title_size), mx: g(re!(r"x:\s*([\d.]+\w+)"), &mg, all), my: g(re!(r"y:\s*([\d.]+\w+)"), &mg, all),
         sides: sec.matches("line(length: 100%)").count() > 1, before: vs.first().copied().unwrap_or(0.0), after: vs.get(1).copied().unwrap_or(0.0),
         boxed: sec.contains("height: 1pt"), dy: g(re!(r"dy:\s*(-?[\d.]+)"), sec, 0.0), entry_top: g(re!(r"(?<![\w.])v\((-?[\d.]+)pt\)"), sub, 0.0),
         name_size: g(re!(r"size:\s*([\d.]+)pt"), title, 20.0), name_track: g(re!(r"tracking:\s*([\d.]+)pt"), title, 0.0), name_top: g(re!(r"#v\((-?[\d.]+)pt\)"), title, 0.0),
         sec_track: g(re!(r"tracking:\s*([\d.]+)pt"), sec, 0.0), skill: g(re!(r"skills\.join[^)]*\)[^)]*size:\s*([\d.]+)"), body("skillsection"), base), href_line: sub.contains("href.split"),
         // Older helpers put 6pt around the "|" before an icon link; link_mark and linklabels use 3pt.
-        title_gap: g(re!(r#"weight: "bold"\)\s*h\(([\d.]+)pt\)"#), sub, 3.0), icon_gap: g(re!(r#"in links \{\s*text\("\|"[^\n]*\)\s*h\(([\d.]+)pt\)"#), sub, 3.0), collapse: body("format").contains("to != from"),
+        title_gap: set("entryLine", 3.0), icon_gap: g(re!(r#"in links \{\s*text\("\|"[^\n]*\)\s*h\(([\d.]+)pt\)"#), sub, 3.0), collapse: body("format").contains("to != from"),
     }
 }
 
@@ -124,7 +127,7 @@ pub fn to_latex(src: &str, name: &str) -> R<(String, Vec<String>)> {
     if doc.format == Format::Plain { return Err("Only resumes with a data block or #section(…) calls can be exported to LaTeX".into()); }
     let s = style_of(src, &doc);
     let icons = icons(src, &doc) == Some(true);
-    let (cp, lead, par) = (CAP * s.base, LEAD * s.base, PAR * s.base);
+    let (cp, lead, par) = (CAP * s.base, s.lead * s.base, s.par * s.base);
     let grid = cp + lead;
     let head_gap = lead + if s.boxed { 1.0 } else { 0.0 } + par + s.after;
     let mut w = Writer { l: vec![], warn: vec![], s: &s, doc: &doc, icons, blue: blue_links(src), navy: doc.sigs.get("contact_item").map_or(true, |s| s.body.contains("label = text(fill: accent")), entry: None, edu: None, skill: None };
@@ -134,21 +137,26 @@ pub fn to_latex(src: &str, name: &str) -> R<(String, Vec<String>)> {
         for k in sec.kinds() { w.section(sec, &format!("{k} Projects"), &Val::Arr(sec.data.arr().iter().filter(|e| printed(e) && kind_of(e) == k).cloned().collect())); }
     }
     let (body, warn) = (w.l.join("\n"), w.warn);
-    let ((entry_gap, entry_end), edu, (skill_top, skill_row)) = (w.entry.unwrap_or((par + BCAP * s.big, 0.0)), w.edu.unwrap_or(par - lead), w.skill.unwrap_or((0.0, 14.0)));
+    let ((entry_gap, entry_end), edu, (skill_top, skill_row)) = (w.entry.unwrap_or((par + BCAP * s.entry, 0.0)), w.edu.unwrap_or(par - lead), w.skill.unwrap_or((0.0, 14.0)));
     let (big, sk) = (s.big, s.skill);
+    let colour = |k: &str, d: &str| layout::get(src, k).map_or(d.to_string(), |v| v.text().to_string()).trim_start_matches('#').to_uppercase();
+    let (paper, font) = (layout::get(src, "paper").map_or(String::new(), |v| v.text().into()), layout::get(src, "font").map_or(String::new(), |v| v.text().to_string()));
+    let mut warn = warn;
+    if font != "Libertinus Serif" { warn.push(format!("The LaTeX version uses Libertinus Serif, not {font}, so its lines break differently")); }
     let track = |t: f64, size: f64| n((1000.0 * t / size).round()); // microtype wants whole numbers
     let title = "\\size{\\sectionTitleFontSize}\\color{sgrey}\\scshape\\spaced{\\sectionLetterSpacing}{#1}";
-    let rule = "\\leaders\\hrule height \\dimexpr\\secTitleRuleGap+0.5bp\\relax depth \\dimexpr0.5bp-\\secTitleRuleGap\\relax\\hfill";
+    let rule = format!("{{{{\\color{{black}}\\leaders\\hrule height \\dimexpr\\secTitleRuleGap+{0}\\relax depth \\dimexpr{0}-\\secTitleRuleGap\\relax\\hfill}}}}", bp(s.width / 2.0));
     let slots: Vec<(&str, String)> = vec![
         ("person", esc(doc.header.as_ref().and_then(|h| h.data.get("name")).map_or("", Val::text))), ("file", esc(name)),
         ("fontawesome", if icons { "\\usepackage{fontawesome7}\n".into() } else { String::new() }), ("mx", bp(s.mx)), ("my", bp(s.my)), ("top", bp(s.my - lead)),
-        ("name_size", bp(s.name_size)), ("big", bp(big)), ("base", bp(s.base)), ("skill", bp(sk)), ("code", bp(s.base * 0.8)),
+        ("name_size", bp(s.name_size)), ("big", bp(big)), ("entry_size", bp(s.entry)), ("base", bp(s.base)), ("skill", bp(sk)), ("code", bp(s.base * 0.8)),
         ("name_track", track(s.name_track, s.name_size)), ("sec_track", track(s.sec_track, big)), ("grid", bp(grid)),
-        ("name_top", bp(lead + s.name_top + BCAP * s.name_size)), ("sec_top", bp(par + s.before + CAP * big)), ("rule", bp(if s.sides { big / 4.0 } else { -(lead + s.dy) })), ("sec_rule", bp(head_gap + cp)),
-        ("entry_gap", bp(entry_gap)), ("entry_end", bp(entry_end)), ("bullet", bp(s.base * 0.851)), ("edu_gap", bp(edu)), ("skill_top", bp(skill_top)), ("skill_row", bp(skill_row)),
-        ("title", if s.sides { format!("{rule}\\kern{0}{{{title}}}\\kern{0}{rule}", bp(big / 4.0)) } else { format!("\\rlap{{\\raisebox{{\\dimexpr\\secTitleRuleGap-0.5bp\\relax}}[0pt][0pt]{{\\rule{{\\hsize}}{{1bp}}}}}}{title}\\hfil") }),
-        ("para", bp(par - lead)), ("entry_first", bp(BCAP * big - cp)), ("title_height", bp(lead + BCAP * big)), ("sub_gap", bp((BCAP - CAP) * s.base)), ("title_gap", bp(s.title_gap)), ("icon_gap", bp(s.icon_gap)),
-        ("skill_grid", bp((CAP + LEAD) * sk)), ("skill_raise", bp((CAP - BCAP) * sk)), ("body", body),
+        ("name_top", bp(lead + s.name_top + BCAP * s.name_size)), ("sec_top", bp(par + s.before + CAP * big)), ("rule", bp(if s.sides { big / 4.0 } else { -(lead + s.dy) })), ("pad", bp(s.pad)), ("list_indent", bp(s.indent)), ("item_gap", bp(CAP * s.base + s.item * s.base)),
+        ("accent", colour("accent", "#000080")), ("sgrey", colour("sectionColour", "#444444")), ("ink", colour("textColour", "#000000")), ("paper", if paper == "us-letter" { "letterpaper" } else { "a4paper" }.into()), ("sec_rule", bp(head_gap + cp)),
+        ("entry_gap", bp(entry_gap)), ("entry_end", bp(entry_end)), ("bullet", bp(s.base * (0.351 + s.dot))), ("edu_gap", bp(edu)), ("skill_top", bp(skill_top)), ("skill_row", bp(skill_row)),
+        ("title", if s.sides { format!("{rule}\\kern{0}{{{title}}}\\kern{0}{rule}", bp(big / 4.0)) } else { format!("\\rlap{{\\raisebox{{\\dimexpr\\secTitleRuleGap-{0}\\relax}}[0pt][0pt]{{\\color{{black}}\\rule{{\\hsize}}{{{1}}}}}}}{title}\\hfil", bp(s.width / 2.0), bp(s.width)) }),
+        ("para", bp(par - lead)), ("entry_first", bp(s.entry_top + BCAP * s.entry - cp)), ("title_height", bp(lead + BCAP * s.entry)), ("sub_gap", bp((BCAP - CAP) * s.base)), ("title_gap", bp(s.title_gap)), ("icon_gap", bp(s.icon_gap)),
+        ("skill_grid", bp((CAP + s.lead) * sk)), ("skill_raise", bp((CAP - BCAP) * sk)), ("body", body),
     ];
     let tex = re!(r"@([a-z_]+)@").replace_all(include_str!("../assets/latex/template.tex"), |c: &Captures| slots.iter().find(|s| s.0 == &c[1]).map_or(c[0].to_string(), |s| s.1.clone())).into_owned();
     Ok((tex, warn))
@@ -159,9 +167,10 @@ impl Writer<'_> {
     fn mk(&mut self, v: Option<&Val>) -> String { markup(v.map_or("", Val::text), self.blue, &mut self.warn) }
     fn put(&mut self, s: impl Into<String>) { self.l.push(s.into()); }
     fn banner(&mut self, t: &str) { let b = format!("% {}", "=".repeat(60)); self.put(format!("\n{b}\n%  {}\n{b}", t.to_uppercase().replace('\n', " "))); }
-    fn list(&mut self, items: Vec<String>) {
+    /// `after` is true when the list follows text directly; then its first bullet keeps the bullet gap too.
+    fn list(&mut self, items: Vec<String>, after: bool) {
         if items.is_empty() { return; }
-        self.put("\\begin{tightlist}");
+        self.put(if after { "\\begin{tightlist}" } else { "\\begin{tightlist}[0bp]" });
         for t in items { self.put(format!("  \\item {t}")); }
         self.put("\\end{tightlist}");
     }
@@ -188,7 +197,7 @@ impl Writer<'_> {
     }
     fn section(&mut self, sec: &Section, title: &str, data: &Val) {
         let (s, icons) = (self.s, self.icons);
-        let (lead, par, cp) = (LEAD * s.base, PAR * s.base, CAP * s.base);
+        let (lead, par, cp) = (s.lead * s.base, s.par * s.base, CAP * s.base);
         let txt = |v: &Val, k: &str| v.get(k).map_or("", Val::text).to_string();
         let len = |o: &Option<String>| pt(o.as_deref(), 0.0);
         self.banner(title);
@@ -196,7 +205,7 @@ impl Writer<'_> {
         match sec.kind {
             Type::Entries => {
                 let ge = len(&sec.look.gap_entry);
-                let want = (par + ge + s.entry_top + BCAP * s.big, ge + len(&sec.look.gap_end));
+                let want = (par + ge + s.entry_top + BCAP * s.entry, ge + len(&sec.look.gap_end));
                 let now = *self.entry.get_or_insert(want);
                 self.lengths(&[("entryGap", now.0, want.0), ("entryEndSpace", now.1, want.1)]);
                 self.entry = self.entry.or(Some(want));
@@ -216,22 +225,22 @@ impl Writer<'_> {
             Type::Text => {
                 let d = data.text();
                 if hit(re!(r"(?m)^\s*- "), d) {
-                    for p in re!(r"\n(?=\s*- )").split(d).flatten() {
-                        if let Some(b) = p.trim_start().strip_prefix("- ") { let t = self.mk(Some(&Val::str(b))); self.list(vec![t]); } else if !p.trim().is_empty() { let t = self.mk(Some(&Val::str(p))); self.put(t); }
+                    for (i, p) in re!(r"\n(?=\s*- )").split(d).flatten().enumerate() {
+                        if let Some(b) = p.trim_start().strip_prefix("- ") { let t = self.mk(Some(&Val::str(b))); self.list(vec![t], i > 0); } else if !p.trim().is_empty() { let t = self.mk(Some(&Val::str(p))); self.put(t); }
                     }
                 } else {
                     for (i, p) in re!(r"\n\s*\n").split(d).flatten().filter(|p| !p.trim().is_empty()).enumerate() { if i > 0 { self.put("\\paragraphgap"); } let t = self.mk(Some(&Val::str(p))); self.put(t); }
                 }
             }
-            Type::Tags => { let t: Vec<String> = data.arr().iter().map(|x| self.mk(Some(x))).collect(); self.put(t.join("\\tagsep\n")); }
-            Type::Bullets => { let t = data.arr().iter().map(|x| self.mk(Some(x))).collect(); self.list(t); }
+            Type::Tags => { let t: Vec<String> = data.arr().iter().map(|x| { let t = self.mk(Some(x)); if x.text().chars().count() < 70 { format!("\\mbox{{{t}}}") } else { t } }).collect(); self.put(t.join("\\tagsep\n")); }
+            Type::Bullets => { let t = data.arr().iter().map(|x| self.mk(Some(x))).collect(); self.list(t, false); }
             Type::Positions => {
                 let t = data.arr().iter().map(|p| {
                     let t = self.mk(if p.is_obj() { p.get("text") } else { Some(p) });
                     let (u, l) = (txt(p, "href"), p.get("label").map_or("Link", Val::text));
                     if u.is_empty() { t } else if icons { format!("{t}\\hspace*{{3bp}}\\textlink{{accent}}{{{}}}{{{}}}", icon(icon_for(&u, l)), url(&u)) } else { format!("{t}\\hspace*{{3bp}}\\boldlink{{{}}}{{{}}}", esc(l), url(&u)) }
                 }).collect();
-                self.list(t);
+                self.list(t, false);
             }
             Type::Education => {
                 let one = std::slice::from_ref(data);
@@ -267,7 +276,7 @@ impl Writer<'_> {
                     let b = e.get("bullets").map_or(&[][..], Val::arr);
                     if sec.look.parbreak && !b.is_empty() { self.put("\\paragraphgap"); }
                     let t = b.iter().map(|x| self.mk(Some(x))).collect();
-                    self.list(t);
+                    self.list(t, !sec.look.parbreak);
                 }
             }
             Type::Skills => {
